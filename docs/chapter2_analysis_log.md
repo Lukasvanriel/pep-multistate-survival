@@ -11,7 +11,8 @@ One entry per plan row, appended in order. Written by the agent working on the r
 - Choices (Lukas): <grouping, climate values, real plots vs scenario stand, other>
 - Done: <script in R/analysis/>, output <path>
 - Result: <one to three sentences; key numbers in a table if needed>
-- Caveat (only if it changes what can be claimed): <...>
+- Red flag (a real issue or chapter-breaking; omit the line if none): <...>
+- Caveat (something Lukas should know; omit the line if none): <...>
 ```
 
 ## Entries
