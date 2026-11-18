@@ -45,7 +45,8 @@ eta_of <- function(X, d, g, cc) { x <- function(v) if (v %in% names(X)) X[[v]] e
 
 # ---- distribution of the end state of each interval of origin s over its own length d$L, starting at time in state d$a0 -----------------------------------
 # First exit on an M-step grid with exact Weibull increments; after a move, the new state's exits from time in state 0 over the rest of the interval with
-# the same interval covariates; a third move is spread by the cumulative-hazard shares of the second state (approximation). Returns n x nS (rows sum to 1).
+# the same interval covariates; the end state after that second move is spread by the cumulative-hazard shares of the second state. At most TWO moves per interval:
+# a third move is not represented (it would add slightly to the under-prediction, see the row 5 log). Returns n x nS (rows sum to 1).
 pred_end <- function(s, d, r, g, cc, PAR, EX, M = 20L) { n <- nrow(d); P <- matrix(0, n, nS); si <- match(s, S); ex <- EX[[s]]
   if (!length(ex$lb)) { P[, si] <- 1; return(P) }
   ed <- outer(d$L, (0:M) / M); um <- (ed[, -1, drop = FALSE] + ed[, -(M + 1), drop = FALSE]) / 2; R <- d$L - um
@@ -58,3 +59,22 @@ pred_end <- function(s, d, r, g, cc, PAR, EX, M = 20L) { n <- nrow(d); P <- matr
     Ht <- Reduce(`+`, Hj); Sj <- exp(-Ht); P[, j] <- P[, j] + rowSums(mk * Sj)
     for (q in seq_along(exj$lb)) P[, exj$to[q]] <- P[, exj$to[q]] + rowSums(mk * (1 - Sj) * Hj[[q]] / pmax(Ht, 1e-300)) }
   P }
+
+# ---- species -> state map, copied from R/02_classify_states.R (SPECIES_TO_STATE; copied in, not evaluated from that script; used for the BA margins of D9) ----------
+SPECIES_TO_STATE <- list(
+  fir             = "SAB",
+  black_spruce    = "EPN",
+  sugar_maple     = "ERS",
+  red_maple       = "ERR",
+  yellow_birch    = "BOJ",
+  white_birch     = "BOP",
+  trembling_aspen = "PET",
+  jack_pine       = "PIG",
+  cedar           = "THO",
+  white_spruce    = "EPB",
+  other_temperate = c("HEG", "TIL", "FRA", "FRN", "CHR", "OSV", "ORA",
+                      "ERA", "PRU", "ERE", "ERN", "CET", "CHB", "CHG",
+                      "CHE", "SAL", "BOG", "PIB", "PIR", "SOA", "SOD",
+                      "EPR", "PID", "FRP", "ERP", "NOC", "ORT"),
+  other_pioneer   = c("PEG", "PEB", "PED", "PEH", "PRP", "MEL")
+)

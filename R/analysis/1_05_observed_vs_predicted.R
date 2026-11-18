@@ -7,7 +7,7 @@
 # LENGTH (3-39 y), from the start state, the interval's own covariates, flags and TSD, and the time in state at the start. Observed end states are compared
 # with the sum of these predictions (expected counts). No P(10) / P(25): the intervals are 3-39 y long.
 # Choices (Lukas, 2026-11-17): (1) per origin -> destination cell: the 90 modelled routes, the 13 stays and the 66 unmodelled pairs (predicted only through
-#   two or three moves); (2) engine of R/22 (first exit exact, second move from time in state 0, third move spread by shares), extended to all 13 end states,
+#   two moves); (2) engine of R/22 (first exit exact, second move from time in state 0, its destination spread by shares; at most two moves per interval), extended to all 13 end states,
 #   results by interval-length bin; (3) time in state at the start from the model's own imputations (30 used imputations m = 1-30: P1 entries and imputed
 #   change times of extras_<tag>_mXX.rds); (4) all 36,251 intervals with their own flags and TSD, plus disturbed vs undisturbed; (5) table, figure of observed vs
 #   predicted count per route, figure of observed/predicted changes by interval-length bin; (6) predicted: 95% band from the parameter draws (Rubin total

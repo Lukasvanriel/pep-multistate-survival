@@ -227,9 +227,9 @@ cat("\nD8 imputed vs model-implied position of the change time within the interv
 # D9 / D10 (Lukas, 2026-11-17). Imputation 1, pooled point estimate, row 5's prediction; heavy-disturbance-date intervals (D5 set) excluded. Diagnose only.
 # D9  flicker. Base set = intervals after an earlier change in the plot ('after_change' of D7), D5 set excluded. A return = the interval ends in the state the
 #     plot was in before its MOST RECENT earlier change (any gap; Lukas's choice). Observed returns vs predicted (sum over the set of P(end state = that state),
-#     engine = row 5's, all competing exits, up to three moves). Share of returns among the changes of the set, observed vs predicted.
+#     engine = row 5's, all competing exits, at most two moves). Share of returns among the changes of the set, observed vs predicted.
 #     Margin at the start and end visit of every change: (BA of the dominant species - BA of the best species of ANOTHER state) / plot BA, live-tree BA by species
-#     as in R/25_I4_hysteresis_diagnostic.R (dendro_arbres of PEP.gpkg, species -> state map of R/02_classify_states.R); NA where the dominant species has no state
+#     as in R/25_I4_hysteresis_diagnostic.R (dendro_arbres of PEP.gpkg, species -> state map SPECIES_TO_STATE copied into engine.R from R/02_classify_states.R); NA where the dominant species has no state
 #     or the plot has no other-state species; visits classified 'regen' are reported separately and left out of the margin summaries.
 #     Compared groups: returns | other changes in the same set | all other changes (any interval, D5 set excluded).
 # D10 heterogeneity. Observed number of changes per plot over its remaining intervals (0, 1, 2, 3+) vs the Poisson-binomial prediction from the plot's own interval
@@ -256,8 +256,7 @@ fwrite(d9, file.path(OUT, "1_05b_d9_returns.csv")); cat("\nD9 returns A -> B -> 
 # margins
 mgf <- file.path(CACHE2, "margins_by_visit.rds")
 if (file.exists(mgf)) MG <- readRDS(mgf) else {
-src <- readLines(here::here("R", "02_classify_states.R")); i0 <- grep("^SPECIES_TO_STATE <- list", src); i1 <- i0 + which(src[(i0 + 1):length(src)] == ")")[1]
-eval(parse(text = src[i0:i1])); map <- rbindlist(lapply(names(SPECIES_TO_STATE), function(s) data.table(essence = SPECIES_TO_STATE[[s]], st = s)))
+map <- rbindlist(lapply(names(SPECIES_TO_STATE), function(s) data.table(essence = SPECIES_TO_STATE[[s]], st = s)))
 con <- dbConnect(RSQLite::SQLite(), "data/raw/pep/PEP.gpkg", flags = RSQLite::SQLITE_RO)
 sp <- as.data.table(dbGetQuery(con, "SELECT id_pe, no_mes, essence, SUM(st_ha) AS ba FROM dendro_arbres WHERE etat IN ('10','12','30','32','40','42','50','52') GROUP BY id_pe, no_mes, essence")); dbDisconnect(con)
 sp[, no_mes := as.numeric(no_mes)]; sp <- merge(sp, map, by = "essence", all.x = TRUE); sp <- sp[!is.na(ba)]
