@@ -75,8 +75,8 @@ You are helping Lukas (PhD, Université de Montréal) carry out the analysis pla
   # Rscript: $HOME/mm/root/envs/r/bin/Rscript ; run from the project root
   ```
   (Check `uname -m` first; use linux-64 instead of linux-aarch64 on x86. The create step can take close to 180 s; if it times out, re-run it.)
-- **Remove R immediately after the section commit** (doer), or at the end of the check (checker): `rm -rf $HOME/mm`, then show `df -h /sessions`. Also remove anything else you created in your session folder (scratch files). Deleting needs Lukas's permission (delete-permission tool).
-- **Never two installs at the same time:** the doer removes R before the checker starts.
+- **Only the doer installs R.** The doer keeps R through the check and any fixes, and removes it when the section is closed (after the fixes commit, or after the check if there are no fixes): `rm -rf $HOME/mm`, then show `df -h /sessions`. Also remove anything else you created in your session folder (scratch files). Deleting needs Lukas's permission (delete-permission tool).
+- **The checker never installs R.** It checks in Python (always available in the VM), reading the `.rds`/`.csv` files directly. This keeps a single R install on the disk and makes the check independent of the doer's code.
 
 ## 9. Known pitfalls
 - Caches: resumable scripts reuse caches; when an input changes, the cache can hold stale results (happened with `figures/E/cache/E1_E2_first_move.rds`). Check caches when inputs change.
@@ -89,4 +89,10 @@ You are helping Lukas (PhD, Université de Montréal) carry out the analysis pla
   and end the message with the co-author line `Co-Authored-By: Claude <noreply@anthropic.com>`.
 - Pushing does not work from the VM; Lukas pushes from his Mac.
 - One commit per finished plan section (plus the rule in §6 for editing existing files).
+- Section workflow, in this order:
+  1. Doer finishes all rows of the section and makes the section commit ("<section>: rows ..."). It keeps R installed.
+  2. Checker (new conversation, Python only) checks that commit and reports; it changes nothing in the project.
+  3. Lukas brings the report to the supervising conversation; fixes are decided there.
+  4. Doer (same conversation) applies only the approved fixes, updates plan Status and log, commits them separately ("<section>: fixes after check").
+  5. Doer removes R and its scratch files and shows `df -h /sessions`. The section is closed.
 - Ask Lukas to allow deletion first (git needs to delete its lock files), via the delete-permission tool for the project folder.
