@@ -278,6 +278,22 @@ One entry per plan row, appended in order. Written by the agent working on the r
 - Caveat (checker fix, 18 Nov): memory in moves into regen depends on the imputation: black_spruce->regen and fir->regen have alpha 0.76 / 0.77 under midpoint imputation vs 1.38 / 1.70 pooled (row 1_04), and 87-90% of black_spruce->regen fits hit the INLA cap.
 - Caveat (checker fix, 18 Nov): regen-exit alpha cannot be fully separated from the TSD terms (see row 8).
 
+### Step 1: the hazard / alpha: check of the normal approximation used for the posterior draws   (2026-11-18, addendum to row 3)
+- Question: is the multivariate normal from Rubin's pooled mean and total covariance, used for all posterior draws, an adequate approximation of the actual pooled posterior?
+- Old work: absent. Per fit, only the exact INLA marginals and the joint covariance were saved (`fits/extras_final_m*.rds`), not the posterior samples, so the joint shape cannot be checked; the marginals can.
+- Choices (Lukas): run the check (18 Nov); save it with row 3.
+- Done: `R/analysis/2_03b_posterior_normal_check.py` (Python, package `rdata`; run from the project root), outputs `2_03b_posterior_normal_check.csv` (987 parameters) and `2_03b_posterior_normal_summary.csv` in `data-output/final/analysis/2_hazard/`. Actual pooled posterior per parameter = equal-weight mixture of the exact marginals of the transition's 30 used fits; compared with N(mean_T, sd_T).
+- Result: the normal holds well. Largest difference of the 2.5% or 97.5% quantile, in posterior SDs:
+
+| Parameter | n | Median | 90% below | Max | Over 0.25 SD | SD ratio (mixture / normal) |
+|---|---|---|---|---|---|---|
+| alpha | 90 | 0.12 | 0.20 | 0.34 | 6 | 1.00 |
+| intercept | 90 | 0.07 | 0.15 | 0.26 | 1 | 1.01 |
+| coefficients | 807 | 0.06 | 0.07 | 0.49 | 3 | 1.02 |
+
+  Worst: black_spruce->regen fire terms (0.49, 0.40 SD) and interactions (0.24-0.26), the transition where most candidate fits failed the screen; alpha in a few sparse transitions (trembling_aspen->regen, other_pioneer->sugar_maple, cedar->other_temperate, white_birch->sugar_maple: 0.25-0.34 SD; skewness up to 0.64).
+- Caveat: posterior draws rest on a normal approximation of the joint posterior; it shifts no interval endpoint by more than half an SD, and only about ten of 987 parameters by more than a quarter SD. If a headline result rests on one of those parameters (most likely black_spruce->regen's fire effect), use the exact mixture there. The joint shape of the dependence between parameters cannot be checked (only marginals saved); INLA marginals have ~43 grid points, so part of the small differences is numerical.
+
 ### Step 1: the hazard / GDD, CMI, soil effects   (2026-11-18)
 - Question: How do climate and site change the rates? (HR per +1 SD, undisturbed plots, other covariates at the mean; no time conversion involved.)
 - Old work: `hazard_ratios_final.csv` rows `per_sd_*` (`R/09`) correct (log HR = pooled beta, checked in `R/09`); A4a / A4b (`R/13_figures_A.R`) partly (no p-values, no multiplicity, no groups); `R/12` block A (A1 class means, A2 thermophilization, A3 regen exits; `synthesis_final.csv`) partly (class = type of move only, no thermal / tolerance group, regressions on state-affinity indices that come from the same data); group summaries by draw absent.
