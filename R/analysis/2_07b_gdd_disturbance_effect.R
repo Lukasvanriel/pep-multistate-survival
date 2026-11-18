@@ -31,7 +31,7 @@ hrf <- fread(file.path(RESULTS_DIR, sprintf("hazard_ratios_%s.csv", RUN_TAG)))
 ar <- fread(file.path(RESULTS_DIR, sprintf("alpha_report_%s.csv", RUN_TAG)))
 cvl <- readRDS(file.path(RESULTS_DIR, sprintf("pooled_%s_final_cov.rds", RUN_TAG)))
 tr0 <- data.table(label = lbs)[, c("from", "to") := tstrsplit(label, "->", fixed = TRUE)]
-tr0[, `:=`(move = fcase(from == "regen", "out of regen", to == "regen", "into regen", default = "between states"),
+tr0[, `:=`(class = CLSMAP[label], move = fcase(from == "regen", "out of regen", to == "regen", "into regen", default = "between states"),
            thermal = GRP[from], thermal_to = GRP[to], tolerance = TOL_GROUP[from], tolerance_to = TOL_GROUP[to])]
 
 # ---- linear combination with the 09 / A5 convention (copied from R/14_figures_A5.R lincomb; B from the INLA means of the used fits) ------------------------------------
@@ -81,7 +81,7 @@ LC[, `:=`(excludes_1 = p < 0.05, excludes_1_BH = q_BH < 0.05, direction = fifels
 LC <- merge(LC[, !"from"], tr0, by = "label"); LC[, disturbance := factor(DT[dist], levels = DT)]
 b6 <- fread(file.path(OUT, "2_06b_hr_by_transition.csv")); j <- merge(LC[z == 0, .(disturbance = as.character(disturbance), label, tau, est)], b6[, .(disturbance, label, tau, est6 = est)], by = c("disturbance", "label", "tau"))
 stopifnot(nrow(j) == nrow(LC[z == 0]), max(abs(j$est - j$est6)) < 1e-9); cat("check passed: z = 0 equals the 2_06b table\n")
-fwrite(LC[order(disturbance, z, tau, match(from, ORDER), match(to, ORDER)), .(disturbance, z, tau, label, from, to, move, thermal, tolerance, mult, ci_lo, ci_hi, est, se, df, p, q_BH, excludes_1, excludes_1_BH,
+fwrite(LC[order(disturbance, z, tau, match(from, ORDER), match(to, ORDER)), .(disturbance, z, tau, label, class, from, to, move, thermal, tolerance, mult, ci_lo, ci_hi, est, se, df, p, q_BH, excludes_1, excludes_1_BH,
        direction, outside_observed_range = outside, outside_tsd_range = outside_tsd, outside_gdd_range = outside_gdd, tsd_events_p05 = tsd_ev_p05, tsd_events_p95 = tsd_ev_p95, gdd_z_p05 = z_p05, gdd_z_p95 = z_p95)],
        file.path(OUT, "2_07b_hr_by_transition.csv"))
 
@@ -99,13 +99,13 @@ grp <- rbindlist(list(tr0[, .(grouping = "all routes", group = "all routes", lab
            tr0[!is.na(tolerance) & !is.na(tolerance_to), .(grouping = "tolerance group pair", group = paste(tolerance, "to", tolerance_to), label)]))
 gs <- rbindlist(lapply(names(DT), function(d) rbindlist(lapply(Z, function(zz) rbindlist(lapply(TAU, function(tt) { L <- LH(d, zz, tt); w <- LC[dist == d & z == zz & tau == tt]
   grp[label %in% rownames(L), { l <- label; v <- exp(apply(L[l, , drop = FALSE], 2, median)); i <- match(l, w$label)
-    .(n_routes = length(l), n_in_observed_range = sum(!w$outside[i]), n_above_1 = sum(w$direction[i] == "above 1"), n_below_1 = sum(w$direction[i] == "below 1"), n_unclear = sum(w$direction[i] == "unclear"),
+    .(n_routes = length(l), n_class_B = sum(CLSMAP[l] == "B"), n_class_C = sum(CLSMAP[l] == "C"), n_in_observed_range = sum(!w$outside[i]), n_above_1 = sum(w$direction[i] == "above 1"), n_below_1 = sum(w$direction[i] == "below 1"), n_unclear = sum(w$direction[i] == "unclear"),
       mult_median_of_routes = v[1], lo = quantile(v[-1], 0.025), hi = quantile(v[-1], 0.975), median_of_draws = median(v[-1]))}, by = .(grouping, group)][, `:=`(disturbance = DT[[d]], z = zz, tau = tt)] }))))))
 gs[, `:=`(grouping = factor(grouping, levels = GL), disturbance = factor(disturbance, levels = DT))]; setorder(gs, disturbance, z, tau, grouping, group)
-fwrite(gs, file.path(OUT, "2_07b_hr_by_group.csv"))
+gs[, class_composition := cc_text(n_class_B, n_class_C, n_routes)]; fwrite(gs, file.path(OUT, "2_07b_hr_by_group.csv"))
 
 # ---- figures ---------------------------------------------------------------------------------------------------------------------------------------------------------------
-save_fig <- function(p, name, w, h) { ggsave(file.path(OUT, paste0(name, ".png")), p, width = w, height = h, dpi = 300); ggsave(file.path(OUT, paste0(name, ".pdf")), p, width = w, height = h, device = cairo_pdf) }
+save_fig <- function(p, name, w, h) { p <- p + labs(caption = CLASS_CAPTION) + theme(plot.caption = element_text(hjust = 0, size = 6.5), plot.caption.position = "plot");  ggsave(file.path(OUT, paste0(name, ".png")), p, width = w, height = h, dpi = 300); ggsave(file.path(OUT, paste0(name, ".pdf")), p, width = w, height = h, device = cairo_pdf) }
 fmt <- function(x) fifelse(x >= 100, sprintf("%.0f", x), fifelse(x >= 10, sprintf("%.1f", x), sprintf("%.2f", x)))
 ZL <- c(`-1` = "GDD 1 SD below the mean", `0` = "mean GDD", `1` = "GDD 1 SD above the mean")
 CAPS <- c(2, 3, 4, 5, 10, 20, 50, 100, 200, 500); cap_hr <- CAPS[which(CAPS >= exp(quantile(abs(LC[tau == TAU_MAT, est]), 0.95)))[1]]; cap <- log(cap_hr)
@@ -114,7 +114,7 @@ heat <- function(dd) { w <- LC[disturbance == dd & tau == TAU_MAT]; g <- CJ(from
   g[, `:=`(status = fcase(is.na(ok), "notmod", is.na(mult), "noterm", default = "value"), v = log(mult), from = factor(from, levels = rev(ORDER)), to = factor(to, levels = ORDER), z_f = factor(ZL[as.character(z)], levels = ZL))]
   g[, `:=`(txt = paste0(fmt(mult), fifelse(outside %in% TRUE, "+", "")), txtcol = fifelse(status == "value" & abs(v) / cap > 0.65, fifelse(outside %in% TRUE, "grey85", "white"), fifelse(outside %in% TRUE, "grey45", "black")))]
   ggplot(g, aes(to, from)) + geom_tile(data = g[status != "value"], fill = "grey92", colour = "white") + geom_tile(data = g[status == "value"], aes(fill = v), colour = "white") +
-    geom_text(data = g[status == "value"], aes(label = txt, colour = txtcol, fontface = ifelse(excludes_1, "bold", "plain")), size = 1.9) + scale_colour_identity() +
+    geom_text(data = g[status == "value"], aes(label = txt, colour = txtcol, fontface = ifelse(excludes_1, "bold", "plain")), size = 1.9) + scale_colour_identity() + corner_cls(g[status == "value"]) +
     scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0, limits = c(-cap, cap), oob = scales::squish, breaks = log(c(1 / cap_hr, 1 / sqrt(cap_hr), 1, sqrt(cap_hr), cap_hr)),
                          labels = function(x) sprintf("%g", signif(exp(x), 2)), name = "hazard ratio\n(log scale)") +
     scale_x_discrete(labels = lab, drop = FALSE, position = "top") + scale_y_discrete(labels = lab, drop = FALSE) + coord_equal() + facet_wrap(~ z_f, nrow = 2) +
@@ -127,7 +127,7 @@ ZN <- c(`-1` = "gddminus1", `0` = "gdd0", `1` = "gddplus1")
 fore <- function(fd, rowvar, title, zz) { fd <- copy(fd); fd[, grp_f := factor(group, levels = rev(unique(c("all routes", "boreal", "pioneer", "temperate", "regen", "intolerant", "intermediate", "tolerant", "out of regen", "into regen", "between states"))))]
   fd <- fd[!is.na(grp_f)]; kc <- intersect(c("disturbance", "grouping", "row"), names(fd)); fd[, nx := max(hi), by = c(kc, "group")]
   ggplot(fd, aes(mult_median_of_routes, grp_f, colour = tau_f)) + geom_vline(xintercept = 1, linetype = 2, colour = "grey50") + geom_pointrange(aes(xmin = lo, xmax = hi), size = 0.25, linewidth = 0.4, position = position_dodge(width = 0.7)) +
-    geom_text(data = unique(fd[, c(kc, "grp_f", "n_routes", "nx"), with = FALSE]), aes(x = nx, y = grp_f, label = paste0("n=", n_routes)), inherit.aes = FALSE, hjust = -0.25, size = 2.2, colour = "grey30") +
+    geom_text(data = unique(fd[, c(kc, "grp_f", "n_routes", "n_class_B", "n_class_C", "nx"), with = FALSE]), aes(x = nx, y = grp_f, label = paste0("n=", n_routes, cc_sfx(n_class_B, n_class_C))), inherit.aes = FALSE, hjust = -0.25, size = 2.2, colour = "grey30") +
     scale_colour_manual(values = PAL, name = "years since\ndisturbance") + scale_x_log10(labels = function(x) as.character(signif(x, 3)), expand = expansion(mult = c(0.05, 0.3))) + scale_y_discrete(labels = lab) +
     labs(x = "median hazard ratio of the group's routes (log scale)", y = NULL, title = sprintf("%s: %s", title, ZL[[as.character(zz)]]), subtitle = "median over the routes of the group, 95% interval over the draws; n = routes in the group") + theme(strip.text.y = element_text(angle = 0, hjust = 0)) +
     facet_grid(rowvar, scales = "free", space = "free_y") }

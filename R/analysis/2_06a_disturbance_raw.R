@@ -32,7 +32,7 @@ NEXP <- list(beta = c(fire = 14L, pest = 28L, harv_light = 69L, harv_heavy = 69L
 m <- load_model(n_draw = N_DRAW, seed = SEED, alpha_nonpos = "redraw"); lbs <- m$modelled; stopifnot(length(lbs) == 90L)
 pooled <- m$pooled
 tr0 <- data.table(label = lbs)[, c("from", "to") := tstrsplit(label, "->", fixed = TRUE)]
-tr0[, `:=`(move = fcase(from == "regen", "out of regen", to == "regen", "into regen", default = "between states"),
+tr0[, `:=`(class = CLSMAP[label], move = fcase(from == "regen", "out of regen", to == "regen", "into regen", default = "between states"),
            thermal = GRP[from], thermal_to = GRP[to], tolerance = TOL_GROUP[from], tolerance_to = TOL_GROUP[to])]
 hrf <- fread(file.path(RESULTS_DIR, sprintf("hazard_ratios_%s.csv", RUN_TAG)))
 
@@ -53,7 +53,7 @@ for (par in names(PN)) for (d in names(DT)) {
   LB[[paste(par, d)]] <- B; TR[[paste(par, d)]] <- t1 }
 stopifnot(setequal(setdiff(pooled[parameter == "harv_heavy", label], pooled[parameter == "tsd_harv_heavy", label]), hrf[contrast == "harv_heavy_vs_none", label]))
 tr <- rbindlist(TR); tr[, `:=`(disturbance = factor(disturbance, levels = DT), parameter = factor(parameter, levels = c("beta", "c")))]
-fwrite(tr[order(parameter, disturbance, match(from, ORDER), match(to, ORDER)), .(parameter, disturbance, label, from, to, move, thermal, tolerance, mult, ci_lo, ci_hi, est, se, df, p, q_BH, excludes_1, excludes_1_BH, direction)],
+fwrite(tr[order(parameter, disturbance, match(from, ORDER), match(to, ORDER)), .(parameter, disturbance, label, class, from, to, move, thermal, tolerance, mult, ci_lo, ci_hi, est, se, df, p, q_BH, excludes_1, excludes_1_BH, direction)],
        file.path(OUT, "2_06a_raw_by_transition.csv"))
 
 # ---- groups -------------------------------------------------------------------------------------------------------------------------------------------------
@@ -64,15 +64,15 @@ dd <- list(tr0[, .(grouping = "all routes", group = "all routes", label)], tr0[,
 grp <- rbindlist(dd); GL <- c("all routes", "origin thermal group", "origin shade tolerance", "type of move", "thermal group pair", "tolerance group pair")
 gs <- rbindlist(lapply(names(TR), function(k) { B <- LB[[k]]; t1 <- TR[[k]]
   grp[, { l <- label[!is.na(B[label, 1])]; if (!length(l)) NULL else { v <- exp(apply(B[l, , drop = FALSE], 2, median)); i <- match(l, t1$label)
-    .(n_routes = length(l), n_above_1 = sum(t1$direction[i] == "above 1"), n_below_1 = sum(t1$direction[i] == "below 1"), n_unclear = sum(t1$direction[i] == "unclear"),
+    .(n_routes = length(l), n_class_B = sum(CLSMAP[l] == "B"), n_class_C = sum(CLSMAP[l] == "C"), n_above_1 = sum(t1$direction[i] == "above 1"), n_below_1 = sum(t1$direction[i] == "below 1"), n_unclear = sum(t1$direction[i] == "unclear"),
       n_BH_above = sum(t1$excludes_1_BH[i] & t1$est[i] > 0), n_BH_below = sum(t1$excludes_1_BH[i] & t1$est[i] < 0),
       mult_median_of_routes = v[1], lo = quantile(v[-1], 0.025), hi = quantile(v[-1], 0.975), median_of_draws = median(v[-1]))} }, by = .(grouping, group)][, `:=`(parameter = t1$parameter[1], disturbance = t1$disturbance[1])] }))
 gs[, `:=`(grouping = factor(grouping, levels = GL), parameter = factor(parameter, levels = c("beta", "c")), disturbance = factor(disturbance, levels = DT))]
 setcolorder(gs, c("parameter", "disturbance", "grouping", "group")); setorder(gs, parameter, disturbance, grouping, group)
-fwrite(gs, file.path(OUT, "2_06a_raw_by_group.csv"))
+gs[, class_composition := cc_text(n_class_B, n_class_C, n_routes)]; fwrite(gs, file.path(OUT, "2_06a_raw_by_group.csv"))
 
 # ---- figures -------------------------------------------------------------------------------------------------------------------------------------------------
-save_fig <- function(p, name, w, h) { ggsave(file.path(OUT, paste0(name, ".png")), p, width = w, height = h, dpi = 300); ggsave(file.path(OUT, paste0(name, ".pdf")), p, width = w, height = h, device = cairo_pdf) }
+save_fig <- function(p, name, w, h) { p <- p + labs(caption = CLASS_CAPTION) + theme(plot.caption = element_text(hjust = 0, size = 6.5), plot.caption.position = "plot");  ggsave(file.path(OUT, paste0(name, ".png")), p, width = w, height = h, dpi = 300); ggsave(file.path(OUT, paste0(name, ".pdf")), p, width = w, height = h, device = cairo_pdf) }
 fmt <- function(x) fifelse(x >= 100, sprintf("%.0f", x), fifelse(x >= 10, sprintf("%.1f", x), sprintf("%.2f", x)))
 heat <- function(par, title, sub) {
   t1 <- tr[parameter == par]; g <- CJ(from = ORDER, to = ORDER, disturbance = factor(DT, levels = DT))[from != to]
@@ -81,7 +81,7 @@ heat <- function(par, title, sub) {
   g[, `:=`(status = fcase(is.na(ok), "notmod", is.na(mult), "noterm", default = "value"), v = log(mult), from = factor(from, levels = rev(ORDER)), to = factor(to, levels = ORDER))]
   CAPS <- c(2, 3, 4, 5, 10, 20, 50, 100, 200, 500); cap_hr <- CAPS[which(CAPS >= exp(quantile(abs(g$v), 0.95, na.rm = TRUE)))[1]]; cap <- log(cap_hr); g[, txtcol := fifelse(status == "value" & abs(v) / cap > 0.65, "white", "black")]
   ggplot(g, aes(to, from)) + geom_tile(data = g[status != "value"], fill = "grey92", colour = "white") + geom_tile(data = g[status == "value"], aes(fill = v), colour = "white") +
-    geom_text(data = g[status == "value"], aes(label = fmt(mult), colour = txtcol, fontface = ifelse(excludes_1, "bold", "plain")), size = 1.9) + scale_colour_identity() +
+    geom_text(data = g[status == "value"], aes(label = fmt(mult), colour = txtcol, fontface = ifelse(excludes_1, "bold", "plain")), size = 1.9) + scale_colour_identity() + corner_cls(g[status == "value"]) +
     scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0, limits = c(-cap, cap), oob = scales::squish,
                          breaks = log(c(1 / cap_hr, 1 / sqrt(cap_hr), 1, sqrt(cap_hr), cap_hr)), labels = function(x) sprintf("%g", signif(exp(x), 2)), name = "multiplier\n(log scale)") +
     scale_x_discrete(labels = lab, drop = FALSE, position = "top") + scale_y_discrete(labels = lab, drop = FALSE) + coord_equal() + facet_wrap(~ disturbance, nrow = 2) +
@@ -92,7 +92,7 @@ save_fig(heat("c", "Change of the disturbance effect with time since disturbance
 fore <- function(par, title) { fd <- gs[parameter == par & grouping %in% GL[1:4]]; fd[, key := factor(group, levels = rev(unique(c("all routes", "boreal", "pioneer", "temperate", "regen", "intolerant", "intermediate", "tolerant", "out of regen", "into regen", "between states"))))]
   fd[, grouping := factor(grouping, levels = GL[1:4])]; fd <- fd[!is.na(key)]
   ggplot(fd, aes(mult_median_of_routes, key)) + geom_vline(xintercept = 1, linetype = 2, colour = "grey50") + geom_pointrange(aes(xmin = lo, xmax = hi), size = 0.3, linewidth = 0.5) +
-    geom_text(aes(x = hi, label = paste0("n=", n_routes)), hjust = -0.2, size = 2.2, colour = "grey30") + scale_x_log10(expand = expansion(mult = c(0.05, 0.3))) + scale_y_discrete(labels = lab) + facet_grid(grouping ~ disturbance, scales = "free", space = "free_y") +
+    geom_text(aes(x = hi, label = paste0("n=", n_routes, cc_sfx(n_class_B, n_class_C))), hjust = -0.2, size = 2.2, colour = "grey30") + scale_x_log10(expand = expansion(mult = c(0.05, 0.3))) + scale_y_discrete(labels = lab) + facet_grid(grouping ~ disturbance, scales = "free", space = "free_y") +
     labs(x = "median multiplier of the group's routes (log scale)", y = NULL, title = title, subtitle = "median over the routes of the group, 95% interval over the draws; n = routes in the group") +
     theme(strip.text.y = element_text(angle = 0, hjust = 0)) }
 save_fig(fore("beta", "Disturbance effect at the moment of disturbance (exp β), by group"), "2_06a_beta_forest_groups", 13, 6)
@@ -101,7 +101,7 @@ pairf <- function(par, title) { pp <- gs[parameter == par & grouping %in% GL[5:6
   pp[, row := factor(paste(fifelse(grouping == "thermal group pair", "thermal: ", "tolerance: "), o, "to ..."), levels = unique(paste(fifelse(grouping == "thermal group pair", "thermal: ", "tolerance: "), o, "to ...")[order(grouping, match(o, c("boreal", "pioneer", "temperate", "regen", "intolerant", "intermediate", "tolerant")))]))]
   pp[, key := factor(d, levels = rev(c("boreal", "pioneer", "temperate", "regen", "intolerant", "intermediate", "tolerant")))]
   ggplot(pp, aes(mult_median_of_routes, key)) + geom_vline(xintercept = 1, linetype = 2, colour = "grey50") + geom_pointrange(aes(xmin = lo, xmax = hi), size = 0.3, linewidth = 0.5) +
-    geom_text(aes(x = hi, label = paste0("n=", n_routes)), hjust = -0.2, size = 2.2, colour = "grey30") + scale_x_log10(expand = expansion(mult = c(0.05, 0.3))) + scale_y_discrete(labels = lab, drop = TRUE) + facet_grid(row ~ disturbance, scales = "free_y", space = "free_y") +
+    geom_text(aes(x = hi, label = paste0("n=", n_routes, cc_sfx(n_class_B, n_class_C))), hjust = -0.2, size = 2.2, colour = "grey30") + scale_x_log10(expand = expansion(mult = c(0.05, 0.3))) + scale_y_discrete(labels = lab, drop = TRUE) + facet_grid(row ~ disturbance, scales = "free_y", space = "free_y") +
     labs(x = "median multiplier of the pair's routes (log scale)", y = "destination group", title = title, subtitle = "median over the routes of the pair, 95% interval over the draws; n = routes in the pair") +
     theme(strip.text.y = element_text(angle = 0, hjust = 0)) }
 save_fig(pairf("beta", "Disturbance effect at the moment of disturbance (exp β), by origin and destination group"), "2_06a_beta_forest_group_pairs", 13, 11)

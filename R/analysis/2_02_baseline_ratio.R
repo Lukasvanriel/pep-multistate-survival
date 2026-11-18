@@ -42,11 +42,11 @@ q <- function(x) quantile(x, c(0.025, 0.975))
 pt <- cbind(pr, ratio = 2^L[, 1], ratio_median = 2^apply(L[, -1], 1, median), lo = 2^apply(L[, -1], 1, quantile, 0.025), hi = 2^apply(L[, -1], 1, quantile, 0.975))
 pt[, excludes_1 := lo > 1 | hi < 1]
 ar <- fread(file.path(RESULTS_DIR, sprintf("alpha_report_%s.csv", RUN_TAG))); EV <- setNames(ar$events, ar$label)
-pt[, `:=`(h10_ab = H[ab, 1], h10_ba = H[ba, 1], alpha_ab = AL[ab, 1], alpha_ba = AL[ba, 1], delta_alpha = DA[, 1], delta_alpha_lo = apply(DA[, -1], 1, quantile, 0.025),
+pt[, `:=`(class_ab = CLSMAP[ab], class_ba = CLSMAP[ba], pair_class = fifelse(CLSMAP[ab] == "B" | CLSMAP[ba] == "B", "B", fifelse(CLSMAP[ab] == "C" | CLSMAP[ba] == "C", "C", "A")), h10_ab = H[ab, 1], h10_ba = H[ba, 1], alpha_ab = AL[ab, 1], alpha_ba = AL[ba, 1], delta_alpha = DA[, 1], delta_alpha_lo = apply(DA[, -1], 1, quantile, 0.025),
           delta_alpha_hi = apply(DA[, -1], 1, quantile, 0.975), events_ab = EV[ab], events_ba = EV[ba],
           thermal_a = GRP[a], thermal_b = GRP[b], tolerance_a = TOL_GROUP[a], tolerance_b = TOL_GROUP[b], pair_type = ifelse(a == "regen", "with regen", "between other states"))]
 fwrite(pt, file.path(OUT, "2_02_ratio_by_pair.csv"))
-fwrite(one[, .(label, from, to, events = EV[label], h10 = H[label, 1], reverse = paste0(to, "->", from), reverse_modelled = FALSE)], file.path(OUT, "2_02_routes_without_reverse.csv"))
+fwrite(one[, .(label, class = CLSMAP[label], from, to, events = EV[label], h10 = H[label, 1], reverse = paste0(to, "->", from), reverse_modelled = FALSE)], file.path(OUT, "2_02_routes_without_reverse.csv"))
 
 # ---- groups: sign = +1 if the stored ratio (a->b over b->a) already has the numerator of the group's orientation ------------------------------------
 gd <- function(ga, gb, ord) { cross <- ga != gb & !is.na(ga) & !is.na(gb); ia <- match(ga, ord); ib <- match(gb, ord)
@@ -61,9 +61,9 @@ G <- rbindlist(list(
 G <- G[!is.na(group)]; G[grouping %in% c("origin thermal group pair", "origin shade tolerance pair") & stat == "size", group := paste0(sub(" vs .*", "", group), " (within group)")]
 stopifnot(G[grouping == "origin thermal group pair", uniqueN(pair)] == 38L)
 gs <- G[, { v <- if (stat[1] == "direction") apply(L[pair, , drop = FALSE] * sign, 2, median) else apply(abs(L[pair, , drop = FALSE]), 2, median)
-  .(statistic = stat[1], n_pairs = .N, value = 2^v[1], lo = 2^quantile(v[-1], 0.025), hi = 2^quantile(v[-1], 0.975), median_of_draws = 2^median(v[-1]))}, by = .(grouping, group)]
+  .(statistic = stat[1], n_pairs = .N, n_pairs_B = sum(pt$pair_class[pair] == "B"), n_pairs_C = sum(pt$pair_class[pair] == "C"), value = 2^v[1], lo = 2^quantile(v[-1], 0.025), hi = 2^quantile(v[-1], 0.975), median_of_draws = 2^median(v[-1]))}, by = .(grouping, group)]
 gs[, grouping := factor(grouping, levels = c("all pairs", "type of pair", "origin thermal group pair", "origin shade tolerance pair"))]
-setorder(gs, grouping, statistic, -value); fwrite(gs, file.path(OUT, "2_02_ratio_by_group.csv"))
+setorder(gs, grouping, statistic, -value); gs[, class_composition := sprintf("%d of %d pairs contain a class B route, %d a class C route (and none B)", n_pairs_B, n_pairs, n_pairs_C)]; fwrite(gs, file.path(OUT, "2_02_ratio_by_group.csv"))
 fwrite(G[, .(grouping, group, pair = rownames(L)[pair], sign, statistic = stat)], file.path(OUT, "2_02_group_membership.csv"))
 
 # ---- heatmap ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -79,7 +79,7 @@ cap <- max(quantile(abs(cells$v), 0.98), log2(1.5)); br <- (-4:4)[abs(-4:4) <= c
 grid[, txtcol := fifelse(status == "value" & abs(v) / cap > 0.65, "white", "black")]
 p <- ggplot(grid, aes(to, from)) + geom_tile(data = grid[status == "notmod"], fill = "grey92", colour = "white") + geom_tile(data = grid[status == "oneway"], fill = "grey70", colour = "white") +
   geom_tile(data = grid[status == "value"], aes(fill = v), colour = "white") +
-  geom_text(data = grid[status == "value"], aes(label = txt, colour = txtcol, fontface = ifelse(bold, "bold", "plain")), size = 2.1) + scale_colour_identity() +
+  geom_text(data = grid[status == "value"], aes(label = txt, colour = txtcol, fontface = ifelse(bold, "bold", "plain")), size = 2.1) + scale_colour_identity() + corner_cls(grid[status == "value"], pair = TRUE) +
   geom_text(data = grid[status == "oneway"], label = "-", size = 2.5, colour = "grey30") +
   scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0, limits = c(-cap, cap), oob = scales::squish, breaks = br,
                        labels = function(x) ifelse(x >= 0, as.character(2^x), paste0("1/", 2^(-x))), name = "ratio\n(log scale)") +
@@ -87,11 +87,11 @@ p <- ggplot(grid, aes(to, from)) + geom_tile(data = grid[status == "notmod"], fi
   labs(x = "destination j", y = "origin i", title = "Ratio of reciprocal baseline rates, h(10) i→j ÷ h(10) j→i",
        subtitle = "red: i→j dominates, blue: j→i dominates; bold = 95% interval excludes 1; dark grey - = reverse route not modelled; light grey = neither modelled") +
   theme(axis.text.x = element_text(angle = 45, hjust = 0), panel.grid = element_blank(), plot.subtitle = element_text(size = 7))
-save_fig <- function(p, name, w, h) { ggsave(file.path(OUT, paste0(name, ".png")), p, width = w, height = h, dpi = 300); ggsave(file.path(OUT, paste0(name, ".pdf")), p, width = w, height = h, device = cairo_pdf) }
+save_fig <- function(p, name, w, h) { p <- p + labs(caption = CLASS_CAPTION) + theme(plot.caption = element_text(hjust = 0, size = 6.5), plot.caption.position = "plot");  ggsave(file.path(OUT, paste0(name, ".png")), p, width = w, height = h, dpi = 300); ggsave(file.path(OUT, paste0(name, ".pdf")), p, width = w, height = h, device = cairo_pdf) }
 save_fig(p, "2_02_ratio_heatmap", 7.5, 7); fwrite(cells, file.path(OUT, "2_02_ratio_heatmap_cells.csv"))
 
 # ---- forest of the groups -------------------------------------------------------------------------------------------------------------------------------
-fd <- copy(gs)[, ylab := sprintf("%s (%d)", group, n_pairs)][, key := paste(grouping, ylab, sep = "|")]
+fd <- copy(gs)[, ylab := sprintf("%s (%s)", group, cc_lab(n_pairs, n_pairs_B, n_pairs_C))][, key := paste(grouping, ylab, sep = "|")]
 fd[, key := factor(key, levels = rev(key))]
 pf <- ggplot(fd, aes(value, key, shape = statistic)) + geom_vline(xintercept = 1, linetype = 2, colour = "grey50") +
   geom_pointrange(aes(xmin = lo, xmax = hi), size = 0.35, linewidth = 0.5) +

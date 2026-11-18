@@ -39,7 +39,7 @@ EV <- setNames(ar$events, ar$label)   # events per transition (named vector: a d
 tr <- data.table(label = lbs)[, c("from", "to") := tstrsplit(label, "->", fixed = TRUE)]
 tr[, move := fcase(from == "regen", "out of regen", to == "regen", "into regen", default = "between states")]
 stopifnot(all(tr$move == c("out of regen", "into regen", "between states")[match(ar[match(tr$label, label), class], c("regen_exit", "to_regen", "between"))]))
-tr[, `:=`(thermal = GRP[from], tolerance = TOL_GROUP[from], events = EV[label],
+tr[, `:=`(class = CLSMAP[label], thermal = GRP[from], tolerance = TOL_GROUP[from], events = EV[label],
           alpha = AL[label, 1], b0y = B0[label, 1], h10 = H[label, 1],
           h10_median = apply(H[label, -1], 1, median), h10_lo = apply(H[label, -1], 1, quantile, 0.025), h10_hi = apply(H[label, -1], 1, quantile, 0.975),
           b0y_se = apply(B0[label, -1], 1, sd), n_redrawn = m$n_redrawn[label])]
@@ -54,9 +54,9 @@ grp_def <- rbindlist(list(
 chk <- grp_def[, .N, by = .(grouping, label)]; stopifnot(chk[, max(N)] == 1L, chk[grouping != "origin shade tolerance", .N, by = grouping][, all(N == 90L)],
                                                    chk[grouping == "origin shade tolerance", .N] == 90L - tr[from == "other_temperate", .N])
 gs <- grp_def[, { v <- apply(H[label, , drop = FALSE], 2, median)
-  .(n_routes = .N, h10_median_of_routes = v[1], lo = quantile(v[-1], 0.025), hi = quantile(v[-1], 0.975), median_of_draws = median(v[-1]))}, by = .(grouping, group)]
+  .(n_routes = .N, n_class_B = sum(CLSMAP[label] == "B"), n_class_C = sum(CLSMAP[label] == "C"), h10_median_of_routes = v[1], lo = quantile(v[-1], 0.025), hi = quantile(v[-1], 0.975), median_of_draws = median(v[-1]))}, by = .(grouping, group)]
 gs[, grouping := factor(grouping, levels = c("all routes", "origin thermal group", "origin shade tolerance", "type of move"))]
-setorder(gs, grouping, -h10_median_of_routes); fwrite(gs, file.path(OUT, "2_01_h10_by_group.csv"))
+setorder(gs, grouping, -h10_median_of_routes); gs[, class_composition := cc_text(n_class_B, n_class_C, n_routes)]; fwrite(gs, file.path(OUT, "2_01_h10_by_group.csv"))
 fwrite(data.table(label = names(m$n_redrawn), n_redrawn = m$n_redrawn)[n_redrawn > 0], file.path(OUT, "2_01_alpha_redraws.csv"))
 
 # ---- figures: heatmaps (log and linear colour scale) ----------------------------------------------------------------------------------------------
@@ -67,23 +67,23 @@ heat <- function(log_scale) {
   rel <- if (log_scale) (log10(g$h10) - log10(min(g$h10, na.rm = TRUE))) / diff(log10(range(g$h10, na.rm = TRUE))) else g$h10 / max(g$h10, na.rm = TRUE)
   d <- copy(g)[, txtcol := ifelse(!is.na(rel) & rel > 0.6, "white", "black")]
   p <- ggplot(d, aes(to, from)) + geom_tile(data = d[is.na(h10)], fill = "grey92", colour = "white") + geom_tile(data = d[!is.na(h10)], aes(fill = h10), colour = "white") +
-    geom_text(data = d[!is.na(h10)], aes(label = txt, colour = txtcol), size = 2.1) + scale_colour_identity() +
+    geom_text(data = d[!is.na(h10)], aes(label = txt, colour = txtcol), size = 2.1) + scale_colour_identity() + corner_cls(d[!is.na(h10)]) +
     scale_x_discrete(labels = lab, drop = FALSE, position = "top") + scale_y_discrete(labels = lab, drop = FALSE) +
     labs(x = "destination", y = "origin", title = "Baseline hazard at 10 y in the state, h(10)", subtitle = "cell text in 10⁻³ per year; undisturbed, mean climate and soil; each route on its own; grey = not modelled") +
     coord_equal() + theme(axis.text.x = element_text(angle = 45, hjust = 0), panel.grid = element_blank())
   if (log_scale) p + scale_fill_viridis_c(option = "magma", direction = -1, trans = "log10", breaks = 10^(-5:-2), labels = function(x) paste0("10", sup(as.character(log10(x)))), name = "per year\n(log scale)")
   else p + scale_fill_viridis_c(option = "magma", direction = -1, limits = c(0, 9e-3), breaks = seq(0, 8e-3, 2e-3), labels = function(x) format(x * 1e3), name = expression(10^{-3}~year^{-1}), oob = scales::squish)
 }
-save_fig <- function(p, name, w, h) { ggsave(file.path(OUT, paste0(name, ".png")), p, width = w, height = h, dpi = 300); ggsave(file.path(OUT, paste0(name, ".pdf")), p, width = w, height = h, device = cairo_pdf) }
+save_fig <- function(p, name, w, h) { p <- p + labs(caption = CLASS_CAPTION) + theme(plot.caption = element_text(hjust = 0, size = 6.5), plot.caption.position = "plot");  ggsave(file.path(OUT, paste0(name, ".png")), p, width = w, height = h, dpi = 300); ggsave(file.path(OUT, paste0(name, ".pdf")), p, width = w, height = h, device = cairo_pdf) }
 save_fig(heat(TRUE), "2_01_h10_heatmap_log", 7.5, 7); save_fig(heat(FALSE), "2_01_h10_heatmap_linear", 7.5, 7)
 
 # ---- forest plot of the groups ---------------------------------------------------------------------------------------------------------------------------
-fd <- copy(gs)[, ylab := sprintf("%s (%d)", lab(group), n_routes)]
+fd <- copy(gs)[, ylab := sprintf("%s (%s)", lab(group), cc_lab(n_routes, n_class_B, n_class_C))]
 fd[, ylab := factor(paste(grouping, ylab, sep = "|"), levels = rev(paste(grouping, ylab, sep = "|")))]
 pf <- ggplot(fd, aes(h10_median_of_routes, ylab)) + geom_pointrange(aes(xmin = lo, xmax = hi), size = 0.35, linewidth = 0.5) +
   scale_x_log10(labels = function(x) format(x, scientific = FALSE, drop0trailing = TRUE)) + scale_y_discrete(labels = function(x) sub(".*\\|", "", x)) +
   facet_grid(grouping ~ ., scales = "free_y", space = "free_y") +
-  labs(x = "median h(10) of the group's routes, per year (log scale)", y = NULL, title = "Baseline hazard at 10 y by group", subtitle = "median over the routes of the group, 95% interval over the draws; routes per group in brackets") +
+  labs(x = "median h(10) of the group's routes, per year (log scale)", y = NULL, title = "Baseline hazard at 10 y by group", subtitle = "median over the routes of the group, 95% interval over the draws; brackets: routes, class B / C routes") +
   theme(strip.text.y = element_text(angle = 0, hjust = 0))
 save_fig(pf, "2_01_h10_forest_groups", 7, 5)
 

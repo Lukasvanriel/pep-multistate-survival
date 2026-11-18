@@ -98,3 +98,21 @@ SPECIES_TO_STATE <- list(
 fit_meta <- function(d, mods = NULL) { d <- copy(as.data.table(d))[!is.na(yi) & !is.na(vi) & vi > 0]; rnd <- list(~ 1 | from, ~ 1 | to, ~ 1 | label)
   if (anyDuplicated(d$label)) { d[, obs := .I]; rnd <- c(rnd, list(~ 1 | obs)) }   # a route contributing several estimates (e.g. one per disturbance type): estimate-level term, as R/12 fit_mv
   if (is.null(mods)) metafor::rma.mv(yi, vi, random = rnd, data = d, method = "REML", test = "t") else metafor::rma.mv(yi, vi, mods = mods, random = rnd, data = d, method = "REML", test = "t") }
+
+# ---- transition classes (checker fix, 18 Nov): by the number of events without harvest (n_harv0 of transition_set.csv) --------------------------------------------------
+#   A = at least 15 events without harvest; B = fewer than 15 and a harvest term in the model; C = fewer than 15 and no harvest term (harvest not modelled).
+#   All routes stay in every table and summary; the class is a column / mark. CLSMAP: named vector label -> class (90 modelled routes: 43 A, 31 B, 16 C).
+.ts <- fread(file.path(TABLE_DIR, "transition_set.csv"))[kept == TRUE]
+CLSMAP <- setNames(.ts[, fifelse(n_harv0 >= 15L, "A", fifelse(harv_term != "none", "B", "C"))], .ts[, paste(from, to, sep = "->")]); rm(.ts)
+stopifnot(length(CLSMAP) == 90L, identical(as.integer(table(CLSMAP)[c("A", "B", "C")]), c(43L, 31L, 16L)))
+CLASS_CAPTION <- "Class B = almost no events without harvest (rate without harvest weakly identified); class C = harvest not modelled (baseline includes harvest-driven events).\nLetters in cells and counts in brackets mark class B / C routes (ratios: pairs containing one)."
+# counts of class B / C routes -> text: cc_sfx = " (6 B, 2 C)" or ""; cc_lab(n, nB, nC) = "12; 6 B" or "12"; cc_text = "6 of 12 class B, 2 class C"
+cc_tag <- function(nB, nC) { x <- ifelse(nB > 0, paste0(nB, " B"), ""); y <- ifelse(nC > 0, paste0(nC, " C"), ""); ifelse(nzchar(x) & nzchar(y), paste0(x, ", ", y), paste0(x, y)) }
+cc_sfx <- function(nB, nC) { t <- cc_tag(nB, nC); ifelse(nzchar(t), paste0(" (", t, ")"), "") }
+cc_lab <- function(n, nB, nC) { t <- cc_tag(nB, nC); ifelse(nzchar(t), paste0(n, "; ", t), as.character(n)) }
+cc_text <- function(nB, nC, n) sprintf("%d of %d class B%s", as.integer(nB), as.integer(n), ifelse(nC > 0, sprintf(", %d class C", as.integer(nC)), ""))
+# small corner letter (B / C) on the heatmap cells of class B / C routes; d = cell data with from, to (character or factor); pair = TRUE for ratio cells (worst class of the two routes)
+corner_cls <- function(d, pair = FALSE) { d <- as.data.table(d); f <- as.character(d$from); t <- as.character(d$to)
+  cl <- if (pair) { a <- CLSMAP[paste(f, t, sep = "->")]; b <- CLSMAP[paste(t, f, sep = "->")]; fifelse(a == "B" | b == "B", "B", fifelse(a == "C" | b == "C", "C", "A")) } else unname(CLSMAP[paste(f, t, sep = "->")])
+  d <- d[which(cl %in% c("B", "C"))][, cls := cl[cl %in% c("B", "C")]]
+  ggplot2::geom_label(data = d, ggplot2::aes(label = cls), nudge_x = 0.33, nudge_y = 0.3, size = 1.4, fill = "white", colour = "black", label.size = 0, label.padding = grid::unit(0.06, "lines"), alpha = 0.8, inherit.aes = TRUE) }

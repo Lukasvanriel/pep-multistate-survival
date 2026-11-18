@@ -13,8 +13,8 @@
 #   type of move, thermal group pair, tolerance group pair; every cell with its n; group summary = median log HR over the group's routes in every one of the 2,000
 #   joint draws (same draws as 2_01 - 2_06a), 95% interval over the draws; (6) figures: one heatmap per tau (4 panels), forests of the group medians at the four tau,
 #   group-pair forests, decay curves, tables.
-# Routes: those with a TSD term and an identified effect against undisturbed. Excluded as in the old convention (R/12, A5): regen->sugar_maple light and heavy harvest
-#   (no undisturbed event: only a one-sided bound), and other_temperate->yellow_birch heavy harvest (main term only, no c). Light harvest 68, heavy harvest 67.
+# Routes: those with a TSD term. Excluded: other_temperate->yellow_birch heavy harvest (main term only, no c). regen->sugar_maple (class B; no undisturbed events, so the old R/12 A5
+#   convention gave only a one-sided bound) is INCLUDED since the checker fix of 18 Nov (from the pooled model terms), flagged class B. Light harvest 69, heavy harvest 68.
 # Checks (script stops otherwise): the linear combination reproduces the 09 rows "<d>_vs_none z=0 tau=1/10/30/60y" (log HR 1e-6, CI 1e-3); draw point = linear
 #   combination point (1e-9); route counts 14 / 28 / 68 / 67.
 # Outputs: data-output/<RUN_TAG>/analysis/2_hazard/2_06b_*
@@ -28,14 +28,14 @@ theme_set(theme_bw(base_size = 9) + theme(panel.grid.minor = element_blank(), st
 DT <- c(fire = "fire", pest = "pest", harv_light = "light harvest", harv_heavy = "heavy harvest")
 TERMS <- list(fire = c("fire_f", "gdd_x_fire", "tsd_fire"), pest = c("pest_f", "gdd_x_pest", "tsd_pest"),
               harv_light = c("harv_light", "gdd_x_harv_light", "tsd_harv_light"), harv_heavy = c("harv_heavy", "gdd_x_harv_heavy", "tsd_harv_heavy"))
-NEXP <- c(fire = 14L, pest = 28L, harv_light = 68L, harv_heavy = 67L)
+NEXP <- c(fire = 14L, pest = 28L, harv_light = 69L, harv_heavy = 68L)
 
 m <- load_model(n_draw = N_DRAW, seed = SEED, alpha_nonpos = "redraw"); lbs <- m$modelled; stopifnot(length(lbs) == 90L); pooled <- m$pooled
 hrf <- fread(file.path(RESULTS_DIR, sprintf("hazard_ratios_%s.csv", RUN_TAG)))
 ar <- fread(file.path(RESULTS_DIR, sprintf("alpha_report_%s.csv", RUN_TAG)))
 cvl <- readRDS(file.path(RESULTS_DIR, sprintf("pooled_%s_final_cov.rds", RUN_TAG)))
 tr0 <- data.table(label = lbs)[, c("from", "to") := tstrsplit(label, "->", fixed = TRUE)]
-tr0[, `:=`(move = fcase(from == "regen", "out of regen", to == "regen", "into regen", default = "between states"),
+tr0[, `:=`(class = CLSMAP[label], move = fcase(from == "regen", "out of regen", to == "regen", "into regen", default = "between states"),
            thermal = GRP[from], thermal_to = GRP[to], tolerance = TOL_GROUP[from], tolerance_to = TOL_GROUP[to])]
 
 # ---- linear combination with the 09 / A5 convention (copied from R/14_figures_A5.R lincomb; B from the INLA means of the used fits) ------------------------------------
@@ -63,7 +63,7 @@ cat(sprintf("check vs 09 (%d contrasts): max |diff| log HR %.2e, lower %.2e, upp
 
 # ---- routes, observed TSD ranges, 6a change label ---------------------------------------------------------------------------------------------------------------------
 rt <- rbindlist(lapply(names(DT), function(d) { x <- hrf[contrast == paste0(d, "_tsd_coef") & is.na(bound), .(label, tsd_ev_p05, tsd_ev_p95)]; x[, dist := d]; x }))
-bad <- hrf[!is.na(bound), unique(paste(label, dist))]; rt <- rt[!paste(label, dist) %in% bad]
+# regen->sugar_maple (class B, no undisturbed events: the hazard ratio vs undisturbed is a one-sided bound in the old 09 rows) is included from the pooled model terms (checker fix 18 Nov)
 stopifnot(all(rt[, .N, by = dist][match(names(NEXP), dist), N] == NEXP), !anyNA(rt$tsd_ev_p05))
 sg <- function(d, lb) { b <- pooled[label == lb & parameter == TERMS[[d]][1]]; cc <- pooled[label == lb & parameter == TERMS[[d]][3]]
   p <- 2 * pt(-abs(cc$pooled_est / cc$se), cc$df_br)
@@ -76,7 +76,7 @@ LC[, `:=`(p = 2 * pt(-abs(est / se), df), mult = exp(est), ci_lo = exp(lo), ci_h
 LC[, q_BH := p.adjust(p, "BH"), by = .(dist, tau)]
 LC[, `:=`(excludes_1 = p < 0.05, excludes_1_BH = q_BH < 0.05, direction = fifelse(p >= 0.05, "unclear", fifelse(est > 0, "above 1", "below 1")))]
 LC <- merge(LC, tr0, by = "label"); LC[, disturbance := factor(DT[dist], levels = DT)]
-fwrite(LC[order(disturbance, tau, match(from, ORDER), match(to, ORDER)), .(disturbance, tau, label, from, to, move, thermal, tolerance, mult, ci_lo, ci_hi, est, se, df, p, q_BH, excludes_1, excludes_1_BH,
+fwrite(LC[order(disturbance, tau, match(from, ORDER), match(to, ORDER)), .(disturbance, tau, label, class, from, to, move, thermal, tolerance, mult, ci_lo, ci_hi, est, se, df, p, q_BH, excludes_1, excludes_1_BH,
        direction, outside_observed_range = outside, tsd_events_p05 = tsd_ev_p05, tsd_events_p95 = tsd_ev_p95, change_with_time = change)], file.path(OUT, "2_06b_hr_by_transition.csv"))
 
 # ---- joint draws of log HR(tau) per route: beta + c f(tau) --------------------------------------------------------------------------------------------------------------
@@ -94,11 +94,11 @@ grp <- rbindlist(list(tr0[, .(grouping = "all routes", group = "all routes", lab
 gmed <- function(L, l) apply(L[l, , drop = FALSE], 2, median)
 gs <- rbindlist(lapply(names(DT), function(d) rbindlist(lapply(TAU, function(tt) { L <- LH(d, tt); z <- LC[dist == d & tau == tt]
   grp[label %in% rownames(L), { l <- label; v <- exp(gmed(L, l)); i <- match(l, z$label); ch <- rt[dist == d][match(l, label), change]
-    .(n_routes = length(l), n_in_observed_range = sum(!z$outside[i]), n_above_1 = sum(z$direction[i] == "above 1"), n_below_1 = sum(z$direction[i] == "below 1"), n_unclear = sum(z$direction[i] == "unclear"),
+    .(n_routes = length(l), n_class_B = sum(CLSMAP[l] == "B"), n_class_C = sum(CLSMAP[l] == "C"), n_in_observed_range = sum(!z$outside[i]), n_above_1 = sum(z$direction[i] == "above 1"), n_below_1 = sum(z$direction[i] == "below 1"), n_unclear = sum(z$direction[i] == "unclear"),
       n_fades = sum(ch == "fades"), n_strengthens = sum(ch == "strengthens"), n_no_clear_change = sum(ch == "no clear change"),
       mult_median_of_routes = v[1], lo = quantile(v[-1], 0.025), hi = quantile(v[-1], 0.975), median_of_draws = median(v[-1]))}, by = .(grouping, group)][, `:=`(disturbance = DT[[d]], tau = tt)] }))))
 gs[, `:=`(grouping = factor(grouping, levels = GL), disturbance = factor(disturbance, levels = DT))]; setorder(gs, disturbance, tau, grouping, group)
-fwrite(gs, file.path(OUT, "2_06b_hr_by_group.csv"))
+gs[, class_composition := cc_text(n_class_B, n_class_C, n_routes)]; fwrite(gs, file.path(OUT, "2_06b_hr_by_group.csv"))
 
 # ---- decay curves (group median over tau = 0-50 y) -----------------------------------------------------------------------------------------------------------------------
 CG <- grp[grouping %in% c("type of move", "origin thermal group")]
@@ -106,12 +106,12 @@ cv <- rbindlist(lapply(names(DT), function(d) { x <- rt[dist == d]; B <- t(vappl
   rownames(B) <- rownames(Cc) <- x$label
   CG[label %in% x$label, { l <- label; rg <- x[match(l, label), .(a = median(tsd_ev_p05), b = median(tsd_ev_p95))]
     rbindlist(lapply(TCURVE, function(tt) { v <- exp(apply(B[l, , drop = FALSE] + Cc[l, , drop = FALSE] * f_tsd(tt), 2, median)); data.table(tau = tt, mult = v[1], lo = quantile(v[-1], 0.025), hi = quantile(v[-1], 0.975)) }))[
-      , `:=`(n_routes = length(l), range_lo = rg$a, range_hi = rg$b)] }, by = .(grouping, group)][, disturbance := DT[[d]]] }))
+      , `:=`(n_routes = length(l), n_class_B = sum(CLSMAP[l] == "B"), n_class_C = sum(CLSMAP[l] == "C"), range_lo = rg$a, range_hi = rg$b)] }, by = .(grouping, group)][, disturbance := DT[[d]]] }))
 cv[, `:=`(disturbance = factor(disturbance, levels = DT), inrange = tau >= range_lo & tau <= range_hi)]
 fwrite(cv, file.path(OUT, "2_06b_decay_curves.csv"))
 
 # ---- figures --------------------------------------------------------------------------------------------------------------------------------------------------------------
-save_fig <- function(p, name, w, h) { ggsave(file.path(OUT, paste0(name, ".png")), p, width = w, height = h, dpi = 300); ggsave(file.path(OUT, paste0(name, ".pdf")), p, width = w, height = h, device = cairo_pdf) }
+save_fig <- function(p, name, w, h) { p <- p + labs(caption = CLASS_CAPTION) + theme(plot.caption = element_text(hjust = 0, size = 6.5), plot.caption.position = "plot");  ggsave(file.path(OUT, paste0(name, ".png")), p, width = w, height = h, dpi = 300); ggsave(file.path(OUT, paste0(name, ".pdf")), p, width = w, height = h, device = cairo_pdf) }
 fmt <- function(x) fifelse(x >= 100, sprintf("%.0f", x), fifelse(x >= 10, sprintf("%.1f", x), sprintf("%.2f", x)))
 nolab <- function(x) as.character(signif(x, 3))
 CAPS <- c(2, 3, 4, 5, 10, 20, 50, 100, 200, 500); cap_hr <- CAPS[which(CAPS >= exp(quantile(abs(LC$est), 0.95)))[1]]; cap <- log(cap_hr)
@@ -120,7 +120,7 @@ heat <- function(dd) { z <- LC[disturbance == dd]; g <- CJ(from = ORDER, to = OR
   g[, `:=`(status = fcase(is.na(ok), "notmod", is.na(mult), "noterm", default = "value"), v = log(mult), from = factor(from, levels = rev(ORDER)), to = factor(to, levels = ORDER), tau_f = factor(sprintf("%d %s since disturbance", tau, ifelse(tau == 1, "year", "years")), levels = sprintf("%d %s since disturbance", TAU, ifelse(TAU == 1, "year", "years"))))]
   g[, `:=`(txt = paste0(fmt(mult), fifelse(outside %in% TRUE, "+", "")), txtcol = fifelse(status == "value" & abs(v) / cap > 0.65, fifelse(outside %in% TRUE, "grey85", "white"), fifelse(outside %in% TRUE, "grey45", "black")))]
   ggplot(g, aes(to, from)) + geom_tile(data = g[status != "value"], fill = "grey92", colour = "white") + geom_tile(data = g[status == "value"], aes(fill = v), colour = "white") +
-    geom_text(data = g[status == "value"], aes(label = txt, colour = txtcol, fontface = ifelse(excludes_1, "bold", "plain")), size = 1.9) + scale_colour_identity() +
+    geom_text(data = g[status == "value"], aes(label = txt, colour = txtcol, fontface = ifelse(excludes_1, "bold", "plain")), size = 1.9) + scale_colour_identity() + corner_cls(g[status == "value"]) +
     scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0, limits = c(-cap, cap), oob = scales::squish, breaks = log(c(1 / cap_hr, 1 / sqrt(cap_hr), 1, sqrt(cap_hr), cap_hr)),
                          labels = function(x) sprintf("%g", signif(exp(x), 2)), name = "hazard ratio\n(log scale)") +
     scale_x_discrete(labels = lab, drop = FALSE, position = "top") + scale_y_discrete(labels = lab, drop = FALSE) + coord_equal() + facet_wrap(~ tau_f, nrow = 2) +
@@ -133,7 +133,7 @@ gs[, tau_f := factor(tau, levels = TAU)]
 fore <- function(fd, rowvar, title, w, h) { fd <- copy(fd); fd[, grp_f := factor(group, levels = rev(unique(c("all routes", "boreal", "pioneer", "temperate", "regen", "intolerant", "intermediate", "tolerant", "out of regen", "into regen", "between states"))))]
   fd <- fd[!is.na(grp_f)]; kc <- intersect(c("disturbance", "grouping", "row"), names(fd)); fd[, nx := max(hi), by = c(kc, "group")]
   p <- ggplot(fd, aes(mult_median_of_routes, grp_f, colour = tau_f)) + geom_vline(xintercept = 1, linetype = 2, colour = "grey50") + geom_pointrange(aes(xmin = lo, xmax = hi), size = 0.25, linewidth = 0.4, position = position_dodge(width = 0.7)) +
-    geom_text(data = unique(fd[, c(kc, "grp_f", "n_routes", "nx"), with = FALSE]), aes(x = nx, y = grp_f, label = paste0("n=", n_routes)), inherit.aes = FALSE, hjust = -0.25, size = 2.2, colour = "grey30") +
+    geom_text(data = unique(fd[, c(kc, "grp_f", "n_routes", "n_class_B", "n_class_C", "nx"), with = FALSE]), aes(x = nx, y = grp_f, label = paste0("n=", n_routes, cc_sfx(n_class_B, n_class_C))), inherit.aes = FALSE, hjust = -0.25, size = 2.2, colour = "grey30") +
     scale_colour_manual(values = PAL, name = "years since\ndisturbance") + scale_x_log10(labels = nolab, expand = expansion(mult = c(0.05, 0.3))) + scale_y_discrete(labels = lab) +
     labs(x = "median hazard ratio of the group's routes (log scale)", y = NULL, title = title, subtitle = "median over the routes of the group, 95% interval over the draws; n = routes in the group") + theme(strip.text.y = element_text(angle = 0, hjust = 0))
   p + facet_grid(rowvar, scales = "free", space = "free_y") }
@@ -142,7 +142,7 @@ pp <- gs[grouping %in% GL[5:6]][, c("o", "d") := tstrsplit(as.character(group), 
 pp[, row := factor(paste(fifelse(grouping == "thermal group pair", "thermal: ", "tolerance: "), o, "to ..."), levels = unique(paste(fifelse(grouping == "thermal group pair", "thermal: ", "tolerance: "), o, "to ...")[order(grouping, match(o, c("boreal", "pioneer", "temperate", "regen", "intolerant", "intermediate", "tolerant")))]))]
 pp[, group := d]; save_fig(fore(pp, row ~ disturbance, "Disturbance effect over time since disturbance, by origin and destination group", 13, 15), "2_06b_hr_forest_group_pairs", 13, 16)
 curve <- function(gname, title) { d <- cv[grouping == gname]; d[, g := factor(group, levels = unique(c("boreal", "pioneer", "temperate", "regen", "out of regen", "into regen", "between states")))]
-  pl <- d[tau == 0][order(g), .(lab = paste0(as.character(disturbance[1]), "\n(n: ", paste0(group, " ", n_routes, collapse = ", "), ")")), by = disturbance][order(disturbance)]
+  pl <- d[tau == 0][order(g), .(lab = paste0(as.character(disturbance[1]), "\n(n: ", paste0(group, " ", n_routes, cc_sfx(n_class_B, n_class_C), collapse = ", "), ")")), by = disturbance][order(disturbance)]
   d <- merge(d, pl, by = "disturbance"); d[, lab := factor(lab, levels = pl$lab)]
   ggplot(d, aes(tau, mult, colour = g, fill = g)) + geom_hline(yintercept = 1, linetype = 2, colour = "grey50") + geom_ribbon(aes(ymin = lo, ymax = hi), alpha = 0.10, colour = NA) +
     geom_line(linetype = "dashed", linewidth = 0.4) + geom_line(data = d[inrange == TRUE], linewidth = 0.9) +
