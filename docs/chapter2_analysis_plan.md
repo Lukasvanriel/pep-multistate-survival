@@ -29,6 +29,7 @@ Notation: h_ij(t | x) = hazard from state i to j at time in state t with covaria
 | Real plots vs scenario stand | conditional effects (scenario stand) for mechanism; marginal effects (real plots) for statements about today's forest; chosen per row |
 | Uncertainty | posterior draws, including between-imputation variance |
 | Extrapolation | results beyond the record are reported as properties of the fitted process (comparisons between scenarios), not forecasts |
+| Transition classes (added 18 Nov) | by events without harvest (`n_harv0` in `data/tables/final/transition_set.csv`): A = at least 15 (43 transitions); B = fewer than 15, harvest term in the model (31); C = fewer than 15, no harvest term (16). All transitions are kept and reported the same way; the class is marked in tables and figures, with one caveat: for class B the rate without harvest is weakly identified (baselines, undisturbed effects and harvest hazard ratios indicate harvest dependence rather than a precise size); for class C the baseline includes harvest-driven events. Applies to the undisturbed scenarios of steps 2-4 too |
 
 # Condensed list (frozen)
 

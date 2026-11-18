@@ -44,6 +44,9 @@ You are helping Lukas (PhD, Université de Montréal) carry out the analysis pla
 - All conventions: see the plan's "Conventions" table (scenarios, horizons 10/25/50 y + steady state, convergence = halving time, resolution, real plots vs scenario stand, uncertainty, extrapolation).
 - Groupings: ONLY from `R/00_groups.R` (`GRP` thermal; `TOL_GROUP` shade tolerance). Never redefine them in a script. Type of move (into regen / out of regen / between states) is a transition property.
 - Shade tolerance: other_temperate has NO tolerance group or score; other_pioneer score = 1.18 (Niinemets & Valladares 2006, plot-weighted).
+- Transition classes A/B/C (events without harvest; see the plan's Conventions table): keep and report all transitions the same way, mark the class in tables and figures, and add the class caveat wherever a result rests on undisturbed rates of class B or C transitions (including undisturbed scenarios in steps 2-4).
+- Group summaries: group intervals (median over the posterior draws) describe the fitted routes; statements that groups differ, or that a kind of move generally has an effect, rely on random-effects tests (as in Step 1, row 5).
+- The history finding (returns to the previous state about twice as often as predicted) is a caveat (finding), not a red flag; results on reorganisation after disturbance are upper bounds, and the long-run harvest result depends on the legacy robustness test.
 
 ## 6. Folder rules
 - Old `R/` scripts and `data-output/final/` (outside `analysis/`) are READ-ONLY references.
