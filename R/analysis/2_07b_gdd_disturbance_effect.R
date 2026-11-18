@@ -128,7 +128,7 @@ fore <- function(fd, rowvar, title, zz) { fd <- copy(fd); fd[, grp_f := factor(g
   fd <- fd[!is.na(grp_f)]; kc <- intersect(c("disturbance", "grouping", "row"), names(fd)); fd[, nx := max(hi), by = c(kc, "group")]
   ggplot(fd, aes(mult_median_of_routes, grp_f, colour = tau_f)) + geom_vline(xintercept = 1, linetype = 2, colour = "grey50") + geom_pointrange(aes(xmin = lo, xmax = hi), size = 0.25, linewidth = 0.4, position = position_dodge(width = 0.7)) +
     geom_text(data = unique(fd[, c(kc, "grp_f", "n_routes", "n_class_B", "n_class_C", "nx"), with = FALSE]), aes(x = nx, y = grp_f, label = paste0("n=", n_routes, cc_sfx(n_class_B, n_class_C))), inherit.aes = FALSE, hjust = -0.25, size = 2.2, colour = "grey30") +
-    scale_colour_manual(values = PAL, name = "years since\ndisturbance") + scale_x_log10(labels = function(x) as.character(signif(x, 3)), expand = expansion(mult = c(0.05, 0.3))) + scale_y_discrete(labels = lab) +
+    scale_colour_manual(values = PAL, name = "years since\ndisturbance") + guides(colour = guide_legend(reverse = TRUE)) + scale_x_log10(labels = function(x) as.character(signif(x, 3)), expand = expansion(mult = c(0.05, 0.3))) + scale_y_discrete(labels = lab) +
     labs(x = "median hazard ratio of the group's routes (log scale)", y = NULL, title = sprintf("%s: %s", title, ZL[[as.character(zz)]]), subtitle = "median over the routes of the group, 95% interval over the draws; n = routes in the group") + theme(strip.text.y = element_text(angle = 0, hjust = 0)) +
     facet_grid(rowvar, scales = "free", space = "free_y") }
 for (zz in Z) {

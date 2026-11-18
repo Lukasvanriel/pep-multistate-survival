@@ -70,7 +70,7 @@ pb <- ggplot(dl, aes(cor_log_median, disturbance)) + geom_pointrange(aes(xmin = 
        subtitle = "intervals at risk with the disturbance on; median and range over the 30 imputations; n = intervals")
 pc <- ggplot(AE[, `:=`(route = factor(sub("regen->", "", label), levels = rev(ORDER)), disturbance = factor(DT[dist], levels = DT), t_f = factor(t, levels = TT))], aes(alpha_eff, route, colour = t_f)) +
   geom_vline(xintercept = 1, linetype = 2, colour = "grey50") + geom_pointrange(aes(xmin = lo, xmax = hi), size = 0.2, linewidth = 0.35, position = position_dodge(width = 0.75)) +
-  scale_colour_manual(values = c(`1` = "#fdae61", `10` = "#d7191c", `25` = "#2c7bb6", `50` = "#1a1a6c"), name = "years") + scale_y_discrete(labels = lab, drop = TRUE) + facet_wrap(~ disturbance, nrow = 1, scales = "free_y") +
+  scale_colour_manual(values = c(`1` = "#fdae61", `10` = "#d7191c", `25` = "#2c7bb6", `50` = "#1a1a6c"), name = "years") + guides(colour = guide_legend(reverse = TRUE)) + scale_y_discrete(labels = lab, drop = TRUE) + facet_wrap(~ disturbance, nrow = 1, scales = "free_y") +
   labs(x = "local shape α_eff = α + c·t/(t+1) (1 = constant hazard)", y = NULL, title = "Duration dependence of regen exits after a disturbance", subtitle = "assumes time since disturbance = time in state; 95% interval over the draws")
 suppressPackageStartupMessages(library(patchwork))
 save_fig((pa + pb) / pc + plot_layout(heights = c(1, 2.2)), "2_08_alpha_vs_tsd", 13, 11)
