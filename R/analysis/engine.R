@@ -15,7 +15,11 @@ gcol <- function(X, v) if (v %in% colnames(X)) X[, v] else rep(0, nrow(X))
 
 # ---- parameter draws: row 1 = pooled point estimate, rows 2..(n_draw + 1) = joint draws from Rubin's total covariance T = W + (1 + 1/M) B -----------
 # (as R/17_figures_C.R; the transitions are drawn in the order of `modelled`, so a seed reproduces the draws)
-load_model <- function(n_draw = 100L, seed = 20261117L) {
+# alpha_nonpos: what to do with a drawn alpha <= 0 (a normal draw on the natural scale can fall below 0 where alpha's SD is large; alpha > 0 in the model):
+#   "stop" (default, as before) or "redraw" (Lukas, 18 Nov, row 2_01: the draws with alpha <= 0 are dropped and redrawn from the same normal; the stream of the
+#   other draws is unchanged; the number redrawn per transition is returned in n_redrawn).
+load_model <- function(n_draw = 100L, seed = 20261117L, alpha_nonpos = c("stop", "redraw")) {
+  alpha_nonpos <- match.arg(alpha_nonpos); n_redrawn <- integer(0)
   pooled <- fread(file.path(RESULTS_DIR, sprintf("pooled_%s_final.csv", RUN_TAG)))
   modelled <- unique(pooled$label); stopifnot(length(modelled) == 90L)
   trow <- data.table(label = modelled)[, c("from", "to") := tstrsplit(label, "->", fixed = TRUE)][]
@@ -29,11 +33,21 @@ load_model <- function(n_draw = 100L, seed = 20261117L) {
     Q <- as.matrix(dcast(mir[label == lb], m ~ parameter, value.var = "est")[, ..nm]); stopifnot(nrow(Q) == 30L)
     Tm <- cvl[[lb]]$W[nm, nm] + (1 + 1 / nrow(Q)) * stats::cov(Q); Tm <- (Tm + t(Tm)) / 2
     ev <- eigen(Tm, symmetric = TRUE); L <- ev$vectors %*% diag(sqrt(pmax(ev$values, 0)))
-    X <- rbind(pe, sweep(matrix(rnorm(n_draw * length(nm)), n_draw) %*% t(L), 2, pe, "+")); colnames(X) <- nm; stopifnot(all(X[, "alpha"] > 0))
+    dr <- function(n) sweep(matrix(rnorm(n * length(nm)), n) %*% t(L), 2, pe, "+")
+    X <- rbind(pe, dr(n_draw)); colnames(X) <- nm; nr <- 0L
+    if (alpha_nonpos == "redraw") { bad <- which(X[, "alpha"] <= 0)
+      while (length(bad)) { nr <- nr + length(bad); X[bad, ] <- dr(length(bad)); bad <- which(X[, "alpha"] <= 0) } }
+    n_redrawn[lb] <- nr; stopifnot(all(X[, "alpha"] > 0))
     PAR[[lb]] <- cbind(X, b0y = X[, "(Intercept)"] - X[, "alpha"] * log(10)) }
   EX <- lapply(S, function(o) { lb <- trow[from == o][order(match(to, ORDER)), label]; list(lb = lb, to = match(sub(".*->", "", lb), S)) }); names(EX) <- S
-  list(PAR = PAR, EX = EX, modelled = modelled, pooled = pooled)
+  list(PAR = PAR, EX = EX, modelled = modelled, pooled = pooled, n_redrawn = n_redrawn)
 }
+
+# ---- baseline hazard at time in state t (default 10 y), undisturbed, z = 0: h(t) = alpha t^(alpha - 1) exp(b0y), for every transition and every parameter row of load_model()
+# (column 1 = pooled point estimate, columns 2.. = draws). Returns matrices H, B0 (b0y), AL (alpha), transitions x (1 + n_draw), rows named by label. Used by rows 2_01, 2_02.
+baseline_draws <- function(m, t = 10) { n <- nrow(m$PAR[[1]]); lbs <- m$modelled
+  mat <- function(v) { x <- t(vapply(lbs, function(lb) m$PAR[[lb]][, v], numeric(n))); rownames(x) <- lbs; x }
+  AL <- mat("alpha"); B0 <- mat("b0y"); list(H = AL * t^(AL - 1) * exp(B0), B0 = B0, AL = AL) }
 
 # ---- linear predictor of one exit (X = one parameter row) for intervals d with climate g (z GDD), cc (z CMI) -----------------------------------------------
 eta_of <- function(X, d, g, cc) { x <- function(v) if (v %in% names(X)) X[[v]] else 0; ft <- function(y) f_tsd(y)
@@ -78,3 +92,9 @@ SPECIES_TO_STATE <- list(
                       "EPR", "PID", "FRP", "ERP", "NOC", "ORT"),
   other_pioneer   = c("PEG", "PEB", "PED", "PEH", "PRP", "MEL")
 )
+
+# ---- cross-transition meta-regression (row 2_05): one estimate per transition (yi = log HR, vi = SE^2) with crossed random effects for origin, destination and the transition itself
+# (as R/12 fit_mv: metafor::rma.mv, REML, t tests; the transitions sharing a state are not independent replicates). d needs columns yi, vi, from, to, label. mods = NULL: no moderator.
+fit_meta <- function(d, mods = NULL) { d <- copy(as.data.table(d))[!is.na(yi) & !is.na(vi) & vi > 0]; rnd <- list(~ 1 | from, ~ 1 | to, ~ 1 | label)
+  if (anyDuplicated(d$label)) { d[, obs := .I]; rnd <- c(rnd, list(~ 1 | obs)) }   # a route contributing several estimates (e.g. one per disturbance type): estimate-level term, as R/12 fit_mv
+  if (is.null(mods)) metafor::rma.mv(yi, vi, random = rnd, data = d, method = "REML", test = "t") else metafor::rma.mv(yi, vi, mods = mods, random = rnd, data = d, method = "REML", test = "t") }

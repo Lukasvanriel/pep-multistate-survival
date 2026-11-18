@@ -196,3 +196,185 @@ One entry per plan row, appended in order. Written by the agent working on the r
 - Old work: not applicable; no analysis and no code (Lukas, 18 Nov).
 - Statement: (1) Competing exits are independent given the covariates: the exits of a state (the cause-specific hazards) are modelled separately and combined as if no unobserved factor links them. Each stand is seen leaving by one exit only, so the joint distribution of the competing times is not observable and the independence cannot be tested from the data (non-identifiability of competing risks: Tsiatis, A. (1975). A nonidentifiability aspect of the problem of competing risks. Proceedings of the National Academy of Sciences, 72(1), 20-22; see also Putter 2, 3.2). It is reasonable here because the covariates carry the shared drivers (climate, soil, disturbance flags and time since disturbance); beyond that it is assumed, not shown. (2) Censoring is non-informative: a plot that is not seen again after its last visit would, had it been followed, have had the same hazards as the plots still followed. This cannot be tested because what happens after the last visit is not observed. Abandonment is recorded (`statut_fin`: 362 plots AB, 86 SR; the cause is not recorded), and the last retained intervals of the abandoned plots look like those of the other plots (heavy harvest 25% vs 25%, ending in regen 15% vs 15%; check of 18 Nov), so there is no sign of informative censoring in what is observed; that plots leave for reasons unrelated to their forest state is otherwise assumed. The project's own handling: a plot with no change is right-censored at its last visit.
 
+
+### Step 1: the hazard / Baseline rate   (2026-11-18)
+- Question: How fast does each transition run by itself?
+- Old work: `intercept_years_final.csv` (`R/08_final_pool.R`) correct (years scale b0y = intercept - alpha log 10, Rubin-pooled); A2 / A2b (`R/13_figures_A.R`) correct formulas, point estimates only, linear colour scale capped at 8e-3, no grouping, no draws -- partly.
+- Choices (Lukas): rate = h(10 y) = alpha 10^(alpha-1) exp(b0y), per year, undisturbed, GDD / CMI / soil z = 0; groupings = all routes, origin thermal group, origin shade-tolerance group (other_temperate none, 10 routes out), type of move; group summary = median of the group's routes, per draw; uncertainty = 2,000 joint draws from Rubin's total covariance, draws with alpha <= 0 redrawn (engine option `alpha_nonpos = "redraw"`, default "stop" unchanged); every fitted transition included, no flags; output = heatmap of the 90 routes in two versions (log and linear colour scale), forest of the groups, tables. Afterwards Lukas preferred the linear heatmap (`2_01_h10_heatmap_linear`).
+- Done: `R/analysis/2_01_baseline_rates.R` (+ `alpha_nonpos` option in `R/analysis/engine.R`), outputs `data-output/final/analysis/2_hazard/2_01_{h10_by_transition,h10_by_group,alpha_redraws}.csv` and `2_01_{h10_heatmap_log,h10_heatmap_linear,h10_forest_groups}` (png/pdf). The script stops unless the point row gives b0y = `intercept_years_final.csv`, alpha = `alpha_report_final.csv` and h(10) = A2 (all 90, max difference 5e-14), type of move = alpha_report class, and every route is in one group per grouping. Seed 20261118; 0 draws had alpha <= 0 (the option does act: engine default seed, 2,000 draws, cedar->other_temperate 1 draw; 100 draws identical with and without the option).
+- Result: h(10) per year, median of the group's routes (95% interval over draws):
+
+| Grouping | Group | Routes | Median h(10) | 95% interval |
+|---|---|---|---|---|
+| all | all | 90 | 8.1e-4 | 6.8e-4 to 9.7e-4 |
+| origin thermal | temperate | 32 | 1.1e-3 | 8.1e-4 to 1.4e-3 |
+| origin thermal | boreal | 21 | 8.9e-4 | 7.1e-4 to 1.3e-3 |
+| origin thermal | pioneer | 25 | 6.0e-4 | 4.4e-4 to 8.3e-4 |
+| origin thermal | regen | 12 | 2.5e-4 | 1.7e-4 to 4.5e-4 |
+| origin tolerance | intermediate | 17 | 1.1e-3 | 7.0e-4 to 1.6e-3 |
+| origin tolerance | tolerant | 24 | 8.3e-4 | 6.7e-4 to 1.1e-3 |
+| origin tolerance | intolerant | 27 | 6.5e-4 | 4.6e-4 to 8.7e-4 |
+| type of move | between states | 66 | 1.0e-3 | 7.7e-4 to 1.1e-3 |
+| type of move | into regen | 12 | 5.0e-4 | 2.9e-4 to 1.0e-3 |
+| type of move | out of regen | 12 | 2.5e-4 | 1.7e-4 to 4.5e-4 |
+
+  Routes: min 5.1e-6 (regen->sugar_maple), median 8.1e-4, max 8.1e-3 (cedar->fir). Interval width (upper / lower of h(10)): median 4.9, max 1,468 (other_pioneer->sugar_maple, 20 events). Regen exits are the slowest group; origin thermal "regen" and tolerance "regen" and type "out of regen" are the same 12 routes.
+
+### Step 1: the hazard / Ratio of reciprocal baseline rates   (2026-11-18)
+- Question: Which direction dominates between two states by itself?
+- Old work: absent. The nearest, `R/19_figures_D2_direction.R` (pairwise asymmetry of the 50-y reach probabilities from simulation, along GDD), is a step-3 quantity (first passage, balance point), not this row.
+- Choices (Lukas): rate = h(10 y) (row 2_01), ratio of a pair = h_ab(10) / h_ba(10) with a before b in the order of the 13 states, difference of the two alphas per pair in the table (ratio at time t = ratio(10) (t / 10)^(alpha_ab - alpha_ba)); the 14 routes without a reverse route left out and listed; heatmap cell (i, j) = log2 of h_ij(10) / h_ji(10), text = plain ratio, bold = 95% interval excludes 1; groups = origin thermal-group pair, origin shade-tolerance group pair, type of pair, within-group pairs included; direction rows oriented (A -> B) / (B -> A) with A before B in boreal, pioneer, temperate, regen (tolerance: intolerant, intermediate, tolerant, regen), pairs with regen = into regen / out of regen; within-group pairs summarised as the median of |log2 ratio| (size of the asymmetry, no direction; Lukas), and, by the same argument, the pairs between non-regen states and all 38 pairs (no common direction); summary = median over the group's pairs in every draw; same 2,000 draws as row 2_01 (seed 20261118, alpha <= 0 redrawn), 95% interval over the draws.
+- Done: `R/analysis/2_02_baseline_ratio.R`, shared function `baseline_draws` added to `R/analysis/engine.R` (row 2_01 refactored to use it; outputs byte-identical; dated copy of the old 2_01 script in `R/analysis/_to_delete/`; events lookup in 2_01 changed to a named vector), outputs `data-output/final/analysis/2_hazard/2_02_{ratio_by_pair,ratio_by_group,group_membership,routes_without_reverse,ratio_heatmap_cells}.csv` and `2_02_{ratio_heatmap,ratio_forest_groups}` (png/pdf). The script stops unless there are 38 pairs (12 with regen, 26 between other states), 14 routes without a reverse, and the point ratio equals h(10) of `2_01_h10_by_transition.csv` (1e-9); group medians re-computed independently from the pair table (21 groups, no difference).
+- Result: 38 pairs; ratio at 10 y, median |log2| 1.75 (3.4-fold); 95% interval excludes 1 in 19 of 38 pairs; largest sugar_maple->regen / regen->sugar_maple = 48.8. Difference of the two alphas within a pair: median |delta alpha| 0.33; 95% interval excludes 0 in 10 of 38 pairs. Group medians, ratio (95% interval over draws), direction rows:
+
+| Grouping | Pair | Pairs | Ratio |
+|---|---|---|---|
+| thermal | boreal vs temperate | 6 | 0.16 (0.10-0.26) |
+| thermal | pioneer vs temperate | 5 | 0.19 (0.11-0.58) |
+| thermal | boreal vs pioneer | 4 | 0.28 (0.20-0.44) |
+| thermal | pioneer vs regen | 3 | 0.30 (0.17-0.71) |
+| thermal | boreal vs regen | 4 | 1.49 (0.70-2.77) |
+| thermal | temperate vs regen | 5 | 3.43 (0.68-14.5) |
+| tolerance | intolerant vs intermediate | 2 | 0.31 (0.15-0.71) |
+| tolerance | intolerant vs regen | 4 | 0.83 (0.33-1.5) |
+| tolerance | intermediate vs regen | 3 | 1.19 (0.30-6.6) |
+| tolerance | tolerant vs regen | 4 | 2.5 (0.89-4.6) |
+| tolerance | intolerant vs tolerant | 4 | 3.6 (2.3-5.1) |
+| tolerance | intermediate vs tolerant | 5 | 6.7 (2.9-10.2) |
+| type | into regen / out of regen | 12 | 1.63 (0.64-3.35) |
+
+  Size of the asymmetry (median fold, no direction): all 38 pairs 3.4 (2.8-4.7); between other states (26) 3.7 (2.8-5.1); within boreal (2) 5.0 (3.2-8.0); within pioneer (1) 3.1 (1.5-6.7); within temperate (8) 1.8 (1.4-3.3); within tolerant (3) 4.6 (1.4-21); within intolerant (1) 3.1 (1.5-6.7); within intermediate (2) 1.2 (1.1-4.2).
+
+### Step 1: the hazard / alpha, test of alpha = 1   (2026-11-18)
+- Question: Do rates depend on time in state (memory)?
+- Old work: `alpha_report_final.csv` (`R/09_hazard_ratios.R`) correct (pooled alpha, CI on the log-alpha scale with Barnard-Rubin df); A3a / A3b / A3c (`R/13_figures_A.R`) correct display, no p-values, no grouping, point estimates -- partly; test of alpha = 1 only as "CI excludes 1", no p-values, no multiplicity -- partly; `R/12` block E1 (`synthesis_final.csv`) correct, uses `00_groups.R`, tolerance groups only, other_temperate origins excluded; thermal group and type of move absent.
+- Choices (Lukas): per route pooled alpha, 95% CI as in alpha_report, test = t test of log alpha = 0 with the Barnard-Rubin df (two-sided p; CI excludes 1 = p < 0.05); multiplicity: raw p, count of CIs excluding 1, Benjamini-Hochberg (q < 0.05) beside it; groups = all routes, origin thermal group, origin shade-tolerance group (other_temperate none, 10 routes out), type of move; summary = median alpha over the group's routes in every one of the 2,000 joint draws (same seed and draws as 2_01 / 2_02, alpha <= 0 redrawn), 95% interval over the draws; E1 tolerance-group results read from `synthesis_final.csv` (not recomputed); figures = heatmap of the 90 alphas, per-route CI forest, group forest, tables; the 5 INLA-cap-flagged routes marked with a triangle and listed.
+- Done: `R/analysis/2_03_alpha.R`, outputs `data-output/final/analysis/2_hazard/2_03_{alpha_by_transition,alpha_by_group,E1_tolerance_groups}.csv` and `2_03_{alpha_heatmap,alpha_forest_routes,alpha_forest_groups}` (png/pdf). The script stops unless point alpha of the draws = pooled alpha = alpha_report (1e-9), the old CI is reproduced from log_est, log_se and df_br (1e-9), "CI excludes 1" equals p < 0.05 for all 90, type of move = alpha_report class, 5 routes are cap-flagged and the E1 rows exist; BH q-values re-computed independently (no difference).
+- Result: alpha per route: min 0.78, median 1.45, max 2.16; above 1 in 85 routes, below 1 in 5; the 95% CI excludes 1 in 48 routes (all above 1, none below); BH q < 0.05 in 41; df (Barnard-Rubin) 4.8 to 263. Group medians (95% interval over draws; routes with CI excluding 1 / routes):
+
+| Grouping | Group | Median alpha | 95% interval | CI excl. 1 |
+|---|---|---|---|---|
+| all | all routes | 1.45 | 1.35-1.48 | 48 / 90 |
+| thermal | regen | 1.73 | 1.62-1.90 | 11 / 12 |
+| thermal | boreal | 1.51 | 1.39-1.61 | 15 / 21 |
+| thermal | pioneer | 1.46 | 1.32-1.56 | 11 / 25 |
+| thermal | temperate | 1.19 | 1.11-1.31 | 11 / 32 |
+| tolerance | intolerant | 1.47 | 1.35-1.57 | 13 / 27 |
+| tolerance | tolerant | 1.39 | 1.28-1.50 | 13 / 24 |
+| tolerance | intermediate | 1.32 | 1.15-1.45 | 8 / 17 |
+| type of move | out of regen | 1.73 | 1.62-1.90 | 11 / 12 |
+| type of move | into regen | 1.53 | 1.37-1.63 | 10 / 12 |
+| type of move | between states | 1.37 | 1.26-1.41 | 27 / 66 |
+
+  E1 (random-effects meta-regression, all 80 routes; robust subset of 40 in brackets): group means of alpha intolerant 1.47 (1.53), intermediate 1.28 (1.27), tolerant 1.29 (1.34), regen 1.83 (1.86); test of any difference between the groups p = 0.082 (0.093). Cap-flagged routes (all into regen): black_spruce->regen 1.38 (p 2e-12), fir->regen 1.70, trembling_aspen->regen 2.16, other_temperate->regen 1.33 (p 0.004), sugar_maple->regen 1.20 (p 0.18).
+- Caveat (carried from Model assumptions): alpha and intercept bias under the real imputation scheme has never been tested (SIM2 / SIM4 not run); alpha has the highest imputation uncertainty (fmi median 0.33).
+
+### Step 1: the hazard / GDD, CMI, soil effects   (2026-11-18)
+- Question: How do climate and site change the rates? (HR per +1 SD, undisturbed plots, other covariates at the mean; no time conversion involved.)
+- Old work: `hazard_ratios_final.csv` rows `per_sd_*` (`R/09`) correct (log HR = pooled beta, checked in `R/09`); A4a / A4b (`R/13_figures_A.R`) partly (no p-values, no multiplicity, no groups); `R/12` block A (A1 class means, A2 thermophilization, A3 regen exits; `synthesis_final.csv`) partly (class = type of move only, no thermal / tolerance group, regressions on state-affinity indices that come from the same data); group summaries by draw absent.
+- Choices (Lukas): per route HR with the old CI, t test of log HR = 0 (Barnard-Rubin df), raw p, count of CIs excluding 1, Benjamini-Hochberg within each covariate; groupings = all routes, origin thermal group, origin tolerance group (other_temperate none), type of move, plus group pairs (origin -> destination thermal group; origin -> destination tolerance group, routes with both groups known); summary = median log HR of the group's routes in every one of the 2,000 joint draws (same seed and draws as rows 2_01-2_03), shown as HR, 95% interval over the draws; direction counts (CI above 1 / below 1 / unclear, BH counts); A2 / A3 read from `synthesis_final.csv`; figures = heatmap (90 routes x 3 covariates, log colour scale, capped 0.25-4), group forests, group-pair forests, tables.
+- Done: `R/analysis/2_04_climate_soil.R`, outputs `2_04_{hr_by_transition,hr_by_group,A_thermophilization}.csv`, `2_04_hr_heatmap`, `2_04_hr_forest_groups`, `2_04_hr_forest_group_pairs` (png/pdf). Stop checks: 90 / 90 / 89 routes, only regen->sugar_maple without GDD, draw point = pooled beta = log_hr (1e-9), old CI and p reproduced (1e-6), CI excludes 1 = p < 0.05.
+- Result (per route; BH within covariate):
+
+| Covariate | Routes | HR min / median / max | CI above 1 | CI below 1 | unclear | BH q<0.05 (up / down) |
+|---|---|---|---|---|---|---|
+| GDD | 89 | 0.09 / 1.42 / 28.3 | 32 | 13 | 44 | 34 (24 / 10) |
+| CMI | 90 | 0.28 / 0.95 / 2.40 | 15 | 16 | 59 | 21 (10 / 11) |
+| soil PC1 | 90 | 0.32 / 0.95 / 1.87 | 6 | 17 | 67 | 17 (6 / 11) |
+
+  Group medians (HR, 95% interval over draws): GDD all routes 1.42 (1.16-1.58); origin boreal 1.34, pioneer 1.57, temperate 0.52 (0.45-0.95), regen 4.89 (3.30-6.49); into regen 0.61 (0.40-0.99). CMI: boreal origins 0.81 (0.68-0.86), tolerant origins 0.83 (0.71-0.87), regen origins 1.14 (1.01-1.34). Soil: regen origins 0.80 (0.74-0.87), into regen 1.16 (1.05-1.26), tolerant origins 0.90 (0.82-0.99). A2 (R/12, between-state routes): GDD slope on the change in state GDD index ratio 3.14 (2.56-3.85), soil 1.48 (1.25-1.74), CMI 1.18 (0.89-1.57, p 0.26); A3 (regen exits vs destination index): GDD 3.54 (1.50-8.36), soil 2.75 (2.06-3.66), CMI 1.72 (0.93-3.21).
+- Caveat: A2 / A3 use affinity indices computed from the same data (partly expected). Only for GDD one route fewer in groups with regen->sugar_maple (no term, A11).
+
+### Step 1: the hazard / Do effects differ between transitions   (2026-11-18)
+- Question: Is the GDD / CMI / soil effect (log HR per SD) the same for all routes, or does it differ (heterogeneity across transitions)?
+- Old work: `R/12` block A (`synthesis_final.csv`, metafor `rma.mv`, REML, crossed random effects origin / destination / route) -- partly: the fit is correct and reused, but A1 (`~ class - 1`) has QM = test that ALL class means are 0 (no climate effect), NOT a test of differences between classes; no heterogeneity statistics (Q, tau^2, I^2) were reported; no thermal / tolerance group; variance components stored (`sigma2`) but not reported.
+- Choices (Lukas): common-effect test = no-moderator multilevel model, Q (df = k - 1), tau^2 and I^2 per covariate; moderators tested for any difference between groups (intercept model, QM): type of move, origin thermal group, origin tolerance group (other_temperate none), thermal group pair, tolerance group pair, each beside the no-moderator model on the same routes; variance partition (origin / destination / route-specific / sampling); all routes only (89 / 90 / 90), no robust subset; fit function `fit_meta` moved into `engine.R`; table plus variance-partition chart.
+- Done: `R/analysis/2_05_heterogeneity.R` (+ `fit_meta` in `engine.R`), outputs `2_05_heterogeneity.csv`, `2_05_variance_partition.csv`, `2_05_variance_partition` (png/pdf). Check (script stops otherwise): the class-means model reproduces R/12 A1 estimates (1e-6) for all three covariates; 89 / 90 / 90 routes.
+- Result (no moderator): Q test of a common effect p < 1e-47 for all three; tau^2 (log scale) GDD 1.46, CMI 0.13, soil 0.11; I^2 94%, 86%, 89%; true route effects (HR, central 95%): GDD 0.10-11.1, CMI 0.46-1.85, soil 0.47-1.75. Variance partition (origin / destination / route-specific / sampling): GDD 35 / 52 / 8 / 6%; CMI 17 / 39 / 30 / 14%; soil 9 / 63 / 16 / 11%.
+
+| Moderator (any difference between groups) | GDD QM p (tau^2) | CMI QM p (tau^2) | soil QM p (tau^2) |
+|---|---|---|---|
+| none | (1.46) | (0.13) | (0.11) |
+| type of move | 0.012 (1.29) | 0.27 (0.14) | 0.36 (0.11) |
+| origin thermal group | 3e-12 (0.98) | 0.12 (0.12) | 0.38 (0.11) |
+| origin shade tolerance (79-80 routes) | 4e-4 (1.05; 1.39 without) | 0.096 (0.14) | 0.38 (0.12) |
+| thermal group pair | 5e-10 (0.53) | 0.068 (0.13) | 0.93 (0.13) |
+| tolerance group pair (68-69 routes) | 6e-6 (0.69; 1.25 without) | 0.010 (0.10; 0.15 without) | 0.23 (0.15) |
+
+- Red flag: none. The Q test is passed trivially (all p < 1e-47); the informative numbers are tau^2, I^2 and which moderator removes variance. Correction: my row-5 opening message quoted A1 QM p = 0.030 as "means differ by type of move"; that p tests all means = 0. The test of differences by type of move is p = 0.012 (GDD), 0.27 (CMI), 0.36 (soil).
+- Reading (final, after discussion with Lukas): the route effects are ecological quantities (a state is a species group), so differences between routes are ecological, not noise. (1) GDD: organised by the user-defined thermal group pair (tau^2 1.46 -> 0.53), a grouping independent of these data. (2) A2 / A3 of R/12 use affinity indices (mean z of the covariate over the visits in a state) built from the same data. Same-data indices cannot count as independent confirmation, but the pattern is not mechanical: the same construction gives a large slope for GDD (3.14), a smaller one for soil (1.48; regen exits 2.75) and none for CMI (1.18, 0.89-1.57, p 0.26). So soil effects follow the soil affinity of the destination state (consistent with, not proof of, a soil gradient), whereas thermal, tolerance and type-of-move groups explain nothing for soil. (3) CMI: no grouping and no index explains the differences between routes; the one p = 0.010 (tolerance pair) is 1 of 15 moderator tests (Bonferroni 0.0033) and is not counted. What organises CMI (e.g. a drought-tolerance grouping) is untested.
+- Note: the multilevel mean HR (GDD 1.04, CMI 0.92, soil 0.91) is a mean of log HR with origin / destination effects, not the group medians of row 4 (GDD 1.42).
+
+### Step 1: the hazard / Disturbance effects and decay with TSD, 6a: raw beta_d and c_d   (2026-11-18)
+- Question: What are the fitted disturbance parameters? Per disturbance d: beta_d (columns fire_f, pest_f, harv_light, harv_heavy) = effect at TSD = 0 and mean GDD (log HR against undisturbed); c_d (tsd_<d>) = change of that log effect per unit of log(TSD in years + 1). exp(beta_d) is the starting point of the curve, not "the disturbance effect"; the effect at observed times is 6b (open).
+- Old work: `hazard_ratios_final.csv` (`R/09`) has `<d>_tsd_coef` (= exp(c), no reading noted) but no beta_d row (only the main-term-only route); `R/14_figures_A5.R` A5 and `R/13_figures_A.R` A4e show per-route coefficients / combinations without p-values or groups -- partly; `R/12` B1 / D1 summarise combinations and c by type of move only, no thermal / tolerance group -- partly.
+- Choices (Lukas): split the row into 6a (raw parameters) and 6b (combined effect and decay, choices to be asked after 6a); exp(beta_d) and exp(c_d) per route and disturbance type with pooled 95% CI; t test with Barnard-Rubin df, raw p, BH within parameter x disturbance type; groups per disturbance type and parameter = all routes, origin thermal group, origin tolerance group, type of move, thermal group pair, tolerance group pair, every cell shown with its n (no minimum, no flags for low-event routes: filtered in the fits); group summary = median log parameter over the group's routes in every one of the 2,000 joint draws (same draws as rows 2_01-2_05), shown as a multiplier, 95% interval over the draws; figures = 4-panel heatmaps, group forests, group-pair forests, tables.
+- Done: `R/analysis/2_06a_disturbance_raw.R`, outputs `2_06a_raw_by_transition.csv`, `2_06a_raw_by_group.csv`, `2_06a_{beta,c}_heatmap`, `2_06a_{beta,c}_forest_groups`, `2_06a_{beta,c}_forest_group_pairs` (png/pdf). Checks (script stops otherwise): 14 / 28 / 69 / 69 routes with beta and 14 / 28 / 69 / 68 with c (the one heavy-harvest route without c has main term only, A6); draw point = pooled estimate (1e-9); old `_tsd_coef` rows have the same estimate (1e-9). SE and df are taken from `pooled_final` (same source as the draws and as beta, which has no old rows); the old 09 rows have 0.7-1.4% different SE (Rubin variance recomputed in 09); no route's "CI excludes 1" differs for c. Row 4 used the 09 rows' SE (same size of difference, not re-checked).
+- Result (per route; BH within parameter x disturbance type):
+
+| Parameter | Disturbance | Routes | Multiplier min / median / max | CI above 1 | CI below 1 | unclear | BH (up / down) |
+|---|---|---|---|---|---|---|---|
+| exp(beta) | fire | 14 | 0.04 / 1.5 / 253 | 4 | 2 | 8 | 4 / 2 |
+| exp(beta) | pest | 28 | 0.006 / 2.8 / 33 | 10 | 2 | 16 | 10 / 2 |
+| exp(beta) | light harvest | 69 | 0.10 / 5.6 / 558 | 29 | 0 | 40 | 23 / 0 |
+| exp(beta) | heavy harvest | 69 | 0.04 / 1.8 / 1835 | 17 | 2 | 50 | 14 / 2 |
+| exp(c) | fire | 14 | 0.27 / 1.13 / 1.96 | 2 | 4 | 8 | 2 / 4 |
+| exp(c) | pest | 28 | 0.39 / 0.88 / 3.7 | 7 | 11 | 10 | 5 / 10 |
+| exp(c) | light harvest | 69 | 0.18 / 0.67 / 2.1 | 3 | 24 | 42 | 0 / 12 |
+| exp(c) | heavy harvest | 68 | 0.18 / 0.90 / 2.4 | 8 | 15 | 45 | 3 / 14 |
+
+  Group medians (multiplier, 95% interval over draws): exp(beta) all routes: fire 1.15 (0.48-5.1), pest 2.8 (1.6-4.9), light harvest 5.6 (4.0-8.9), heavy harvest 1.8 (1.4-3.3). By type of move, into regen: fire 168 (85-312, n 4), light harvest 50 (26-141, n 12), heavy harvest 428 (213-688, n 12), pest 2.3 (0.9-10, n 3); out of regen: fire 1.1, pest 1.4, light 3.6, heavy 0.85; between states: fire 0.19 (n 6), pest 3.6, light 4.4, heavy 1.6. exp(c) into regen: fire 0.30 (0.26-0.36), pest 0.51, light harvest 0.24 (0.18-0.32), heavy harvest 0.34 (0.31-0.40); out of regen: fire 1.16, pest 1.43 (1.12-1.82), light 1.05, heavy 1.33 (1.10-1.63); between states: light harvest 0.75, pest 0.76, heavy 0.91, fire 1.33. Boreal origins, pest: exp(beta) 12.7 (7.4-16), exp(c) 0.52 (0.45-0.59).
+- Reading: beta and c are to be read together (6b); a large beta with a small c (into regen) is a strong effect right after the disturbance that fades fast. n per group is small for fire (14 routes; several pair cells n = 1-3).
+- Caveat (carried to 6b, from Model assumptions): the model predicts too few changes in disturbed intervals (observed / predicted 1.22 against 1.02 undisturbed), so disturbance effects may be understated; legacy TSD is partly imputed (dated share of legacy flags: fire 72%, pest 33%, light harvest 27%, heavy harvest 58%).
+
+
+## Row 6b: combined disturbance effect HR(tau), 18 Nov
+- Question: size of the disturbed-vs-undisturbed hazard ratio at observed times since disturbance (HR(tau) = exp(beta_d + c_d log(tau+1)) at mean GDD) and whether HR(tau) differs from 1.
+- Old work: R/09 (grid 1/10/30/60) and A5 `lincomb`; partly (grid not chosen by Lukas, bound rows).
+- Choices (Lukas): horizon 1, 10, 25, 50 y; heatmaps at each tau; "+" marks tau outside the route's event TSD range (p05-p95); t test per route and tau, BH within disturbance x tau; fades/strengthens/no clear change label taken from the 6a test of c; groups as in 6a with n on every cell; group-pair forests; continuous decay plot (type of move, origin thermal group; solid inside observed range, dashed outside). No tau*, no per-route decay test.
+- Done: `lincomb` reproduces the 09 `<d>_vs_none` rows (708 contrasts, max diff 2e-14) and the draw-based point at tau 1/10/25/50. Excluded: regen->sugar_maple light/heavy harvest (bound only), other_temperate->yellow_birch heavy harvest (no c term).
+- Result (routes with CI above 1 / below 1 / unclear; routes outside observed range): fire (14) tau1 4/2/8, 13 outside; tau10 5/2/7, 10; tau25 5/3/6, 5; tau50 2/2/10, 0. Pest (28) 12/2/14, 28; 14/2/12, 5; 12/1/15, 1; 11/4/13, 11. Light harvest (68) 31/0/37, 67; 25/0/43, 4; 16/1/51, 10; 11/1/56, 66. Heavy harvest (67) 17/2/48, 60; 23/2/42, 20; 23/0/44, 11; 20/1/46, 36. Median HR at tau 1/10/25/50: fire 1.44/1.27/1.21/1.02; pest 2.69/1.79/1.40/1.37; light 4.65/2.21/1.51/1.31; heavy 1.78/1.54/1.56/1.61. Change labels (from 6a c test): fire fades 6, none 8; pest fades 17, strengthens 1, none 10; light fades 27, none 41; heavy fades 22, strengthens 1, none 44.
+- Red flag: none.
+- Caveat: at tau=1 almost all routes, and light harvest at tau=50, lie outside their observed event TSD range (fire 13/14, pest 28/28, light 67/68, heavy 60/67 at tau=1; light 66/68 at tau=50). These cells are marked "+" / dashed; they are model extrapolation (log(TSD+1) form), size of any error not tested.
+- Caveat (carried): legacy TSD partly imputed; model predicts 13-16% fewer changes than observed (mostly in disturbed intervals).
+
+
+## Row 7a: raw GDD x disturbance interaction, 18 Nov
+- Question: does the GDD effect differ between disturbed and undisturbed stands? Quantity: exp(beta_GDDxd) = ratio of the hazard ratio per +1 SD GDD, disturbed / undisturbed (1 = same).
+- Old work: partly (09 rows, R/12 block C, A5c/d; C tests are "mean = 0" tests; no per-route multiplicity-corrected test, no groups with n, no matrices).
+- Choices (Lukas): split 7a (raw) / 7b (combined effect at GDD z = -1/0/+1); per-route t test of beta_GDDxd = 0 (pooled_final SE/df), BH within disturbance type; label per route (no clear change / weakens / strengthens, from p < 0.05 and sign of beta_GDDxd vs beta_GDD); six groupings with n, matrices, forests, pair forests; cross-route tests C1, C2 (mean per type, types differ), Q/tau2/I2, and old C4 (kept). Engine: `fit_meta` adds an estimate-level random term when a route has several estimates (as R/12 fit_mv; row 5 unaffected).
+- Done: 177 route x type pairs (fire 14, pest 28, light harvest 68, heavy harvest 67); regen->sugar_maple excluded (no GDD main term, A11). Checks: estimate = 09 row (1e-9); SE pooled_final vs 09 within 0.9% (0 routes change "CI excludes 1"); C1, C2, C4 reproduce synthesis_final.csv.
+- Result (routes with CI above 1 / below 1 / unclear; BH up/down): fire 1/1/12, 0/0; pest 2/1/25, 0/0; light harvest 0/11/57, 0/4; heavy harvest 2/8/57, 2/4. Median exp(interaction): fire 0.81, pest 0.96, light 0.75, heavy 1.10. Labels: fire weakens 2; pest weakens 1, strengthens 2; light weakens 11; heavy weakens 9, strengthens 1; the rest no clear change. In 11 of the 23 "weakens" routes the interaction is larger than beta_GDD, so the GDD slope in disturbed stands has the opposite sign of beta_GDD.
+- Groups: regen exits (out of regen) are the lowest: light harvest 0.41 [0.25, 0.54], heavy harvest 0.39 [0.32, 0.58] (n = 11 each); all other group medians have intervals including 1 except boreal light harvest (0.70 [0.48, 0.93]) and pest regen origin (0.73 [0.53, 0.99]).
+- Meta (all means = 0 tests, not difference tests): C1 overall 0.946 [0.80, 1.12], p = 0.52; C2 fire 1.13 (p = 0.43), pest 1.21 (p = 0.12), light harvest 0.74 (p = 0.006), heavy harvest 1.07 (p = 0.56); joint test of all four means = 0: p = 1e-4; types differ: p = 4e-5; Q = 371 (df 173), tau2 = 0.17, I2 = 0.54; C4 dSTI slope 0.98 [0.82, 1.17], p = 0.84 (k = 116).
+- Red flag: none.
+- Caveat: SE for the per-route tests from pooled_final, for the meta-regression from the 09 rows (as R/12); difference <= 0.9%. Carried: legacy TSD partly imputed; model predicts 13-16% fewer changes than observed (mostly in disturbed intervals).
+
+
+## Row 7b: disturbance effect at GDD z = -1 / 0 / +1, 18 Nov
+- Question: size of the disturbed-vs-undisturbed hazard ratio at three GDD values, HR(z, tau) = exp(beta_d + beta_GDDxd z + c_d log(tau + 1)); z = 0 is the 6b value.
+- Choices (Lukas, as proposed): quantity above; matrices at tau = 10 y only (one figure per disturbance, 3 panels z); group forests, pair forests and tables at tau = 1, 10, 25, 50 for each z; "+" when tau is outside the route's event TSD range (p05-p95) or z outside the 5th-95th percentile of GDD in the route's disturbed at-risk intervals (both flags in the table); t test per route, z and tau, BH within disturbance x z x tau; groups as 6b (n on every cell). Routes as 6b (14 / 28 / 68 / 67).
+- Checks: lincomb reproduces the 09 rows `<d>_vs_none z=-1/0/1 tau=1/10/30/60y` (2124 contrasts, max diff 2e-14); draw point = lincomb at all z and tau; z = 0 equals the 6b table.
+- Result (all-routes group median HR, 95% interval in the table), z = -1 / 0 / +1: tau 10: fire 1.24/1.13/1.18; pest 1.74/1.79/1.72; light harvest 2.78/2.21/1.80; heavy harvest 1.68/1.54/1.62. tau 50: fire 1.37/1.02/0.69; pest 1.27/1.37/1.40; light harvest 1.70/1.31/0.95; heavy harvest 1.65/1.61/1.83. tau 1: light harvest 5.47/4.64/3.11. Light harvest falls with GDD at every tau (as the interaction mean 0.74 in 7a); the other three show no consistent pattern.
+- Red flag: none.
+- Caveat: z outside the observed GDD range of the route's disturbed stands: light harvest z = -1 in 68/68 routes, heavy harvest z = -1 in 40/67, fire z = +1 in 12/14, pest z = +1 in 25/28 (pest z = -1: 10/28); z = 0 is outside in 0-13 routes. These cells are marked "+". Carried: legacy TSD partly imputed; model predicts 13-16% fewer changes than observed (mostly in disturbed intervals).
+
+
+## Row 8: alpha vs the TSD terms in regen exits, 18 Nov
+- Question: in a regen exit time in state and time since disturbance (TSD) run on nearly the same clock (h ~ t^(alpha-1) (TSD+1)^c); can memory (alpha) and recovery (c) be separated?
+- Old work: partly (R/25_I11: posterior correlation alpha <-> TSD term per route, summaries only; no data-side check, no identified combination, no figure).
+- Choices (Lukas): (1) recompute r(alpha, c_d) from the pooled total covariance for all route x disturbance pairs (179; 32 in the 12 regen exits); (2) data-side check: correlation of log(time in state at interval end + 1) with log(TSD + 1) in regen-origin at-risk intervals with the disturbance on, median and range over the 30 imputations (a0 cache of 1_05), plus median TSD - time in state and share within 2 y; (3) identified combination alpha_eff(t) = alpha + c t/(t+1) (local shape where TSD = time in state) at t = 1, 10, 25, 50 y, 95% interval over the 2,000 draws; (5) no thresholds, no flags; refit without TSD terms deferred by Lukas.
+- Checks: r reproduces the old I11 file (1e-6; 179 pairs, 32 in regen exits); draw point = pooled alpha and c (1e-9).
+- Result: r(alpha, c) in regen exits, median [range]: heavy harvest -0.41 [-0.63, -0.14] (12 routes); light harvest -0.16 [-0.31, -0.03] (12); fire -0.22 [-0.26, -0.21] (4); pest -0.03 [-0.07, +0.03] (4). Other routes: max |r| 0.25. Data side (log-log correlation of the two clocks, median [range over imputations]; median TSD minus time in state; share within 2 y): fire 0.44 [0.40, 0.48]; 0 y; 57%. Pest 0.08 [0.03, 0.12]; -1.9 y; 22%. Light harvest 0.23 [0.18, 0.27]; -11 y; 14%. Heavy harvest 0.52 [0.49, 0.55]; 0 y; 68%. alpha_eff 95% interval excludes 1 (pairs): t = 1: fire 4/4, pest 4/4, light harvest 9/12, heavy harvest 11/12; t = 50: 3/4, 4/4, 8/12, 10/12. Median alpha_eff t = 1 -> 50: fire 1.94 -> 2.02, pest 1.93 -> 2.15, light harvest 1.83 -> 1.89, heavy harvest 1.83 -> 1.89.
+- Red flag: none.
+- Caveat: alpha_eff(t) reads TSD as time in state, which holds in about 57% (fire) and 68% (heavy harvest) of the intervals (within 2 y) but only 22% (pest) and 14% (light harvest), where the disturbance usually comes later in the state (median 11 y for light harvest). Carried: legacy TSD partly imputed; model predicts 13-16% fewer changes than observed.
+
+
+## Row 9: previous-state check (semi-Markov), 18 Nov
+- Question: given the current state and time in it, does the state before the current one change where the stand goes? No refit.
+- Old work: partly (1_05b D9/T3: returns to the previous state 947 observed vs 462 predicted; split by previous-state thermal group, returns only).
+- Choices (Lukas): (1) set = intervals starting in a state entered by exactly one earlier observed change (previous state unique, selected on history only), heavy-disturbance-date intervals excluded as in D9; (2) units: current x previous state (regen first, all previous states), other current states by thermal group pair, n in every cell; (3) per cell observed vs predicted count, share, ratio for stay / return / other change, other destinations as shares of non-return changes; (4) row 5 engine, imputation-1 time in state, point estimate + 100 draws, 95% band over draws; (5) no test, no thresholds; (6) tables + two figures.
+- Checks: D9 set reproduces 1_05b (8,606 intervals, 947 observed, 462.3 predicted); all probability rows sum to 1 (1e-8).
+- Result (set, 7,012 intervals): stay 5050 obs vs 5539 pred (0.91); return 806 vs 403 (2.00; band 1.89-2.03); other change 1156 vs 1070 (1.08). Returns exceed prediction in 10 of 12 current-by-previous thermal pairs (1.2-8.7x; largest where previous and current are in the same group: pioneer/pioneer 8.6, temperate/pioneer 8.7, temperate/temperate 4.8). Exceptions: stands now boreal or pioneer coming from regen (0.35, 0.28; over-predicted), temperate from regen 1.15. In regen, return ratio by previous state: jack pine 4.5, trembling aspen 6.5, sugar maple 5.4, yellow birch 9.0, black spruce 1.8, fir 1.6. Non-return destinations in regen follow the prediction less clearly (small cells).
+- Red flag: none.
+- Caveat: time in state from imputation 1 only; band = parameter draws only (point estimate can sit at the band edge); cells with few intervals (n < 40) are noisy; D9 margin result (returns start nearer the classification threshold) still applies, so classification flicker is not excluded as the cause.
