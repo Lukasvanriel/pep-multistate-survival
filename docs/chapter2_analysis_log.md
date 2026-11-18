@@ -83,3 +83,76 @@ One entry per plan row, appended in order. Written by the agent working on the r
 - Result: within-plot change per decade, plots with span >= 10 y (11,000 of 11,286 plots; 2,171 plots clipped to 2022): GDD +53.9 (+0.178 SD; CI 53.2 to 54.7), CMI -0.40 (-0.056 SD; CI -0.45 to -0.35). Checks: least-squares slope GDD +57.4, CMI -0.32; all plots GDD +52.1, CMI -0.49. By period (z per decade) GDD: <= 1990 0.013 (n 277), 1991-2000 0.145, 2001-2010 0.247, > 2010 0.100 (n 122); CMI: 0.151, -0.045, -0.084, -0.162. By latitude GDD: south 0.163, middle 0.194, north 0.178; CMI: -0.070, -0.144, +0.046. Network yearly mean 1960-2022: GDD +44.6 per decade (+0.148 SD), CMI +0.107 (+0.015 SD). Old statement reproduced: median +0.49 SD between a plot's first and last interval covariate (plots with >= 2 intervals).
 - Caveat (what can be claimed): GDD rose in every split except the first period, by about 0.15-0.25 SD per decade. The CMI trend is not established: its sign depends on the span (plots' own years -0.40 per decade, 1960-2022 network +0.11), and the north band has the opposite sign to the middle band. The bootstrap CIs cover plot sampling only; plots share the same weather years, so the weather of the endpoint years is not in the CI (the violins show modes set by shared visit years), and the network trend CI (GDD 44.5 to 44.7) is far too narrow as a statement about the trend itself. The first (n = 277) and last (n = 122) periods are small.
 - Dropped plot: 1 plot with a span >= 10 y has no yearly value at one endpoint year and is excluded from the slope (11,001 plots with a span >= 10 y -> 11,000).
+
+### Model assumptions / Convergence, failed fits   (2026-11-17)
+- Question: Are the fits valid?
+- Old work: `R/07_redraw.R`, `R/08_final_pool.R` (screen), `results/{fit_validity,cap_check,cov_check}_final.csv` -- partly: screen applied to every fit and per-fit results stored; absent: failure rates, per-transition table, replacement counts, nothing in `analysis/`.
+- Choices (Lukas): failure rate (a) over m = 1-30 and (b) over all candidates, both also for the transitions with at least one failed fit; table includes INLA cap diagnostic and sampled/INLA SD ratio; black_spruce->regen: estimates of valid vs rejected fits side by side; 90-row table plus summary tables, no figure. black_spruce->regen selection, replacement fits and the INLA cap are known and accepted (Lukas).
+- Done: `R/analysis/1_01_convergence.R`, outputs `data-output/final/analysis/1_assumptions/1_01_{fits_by_transition,summary_failure_rates,summary_other,black_spruce_regen_valid_vs_rejected}.csv`; the script stops unless the screen re-derived from `mi_raw` / `mi_raw_redraw` equals `fit_validity_final.csv` (reason, valid, used for all 3,018 fits).
+- Result: invalid fits (screen: error/NA, alpha-SD ratio < 0.1, |z_MAP| > 3):
+
+| Set | Transitions | Fits | Invalid | Rate |
+|---|---|---|---|---|
+| All, m = 1-30 | 90 | 2,700 | 63 | 2.3% |
+| All, all candidates | 90 | 3,018 | 292 | 9.7% |
+| >= 1 failed fit, m = 1-30 | 9 | 270 | 63 | 23.3% |
+| >= 1 failed fit, all candidates | 9 | 588 | 292 | 49.7% |
+| >= 1 failed fit, all candidates, without black_spruce->regen | 8 | 312 | 46 | 14.7% |
+
+  The 9 transitions are black_spruce, jack_pine, fir, trembling_aspen, sugar_maple, other_temperate, red_maple, yellow_birch and other_pioneer -> regen; 63 used fits are replacements (m > 30). black_spruce->regen: 246 of 276 candidates invalid; used fits alpha 1.38 (IQR 1.36-1.40), rejected alpha_sd_ratio fits 0.82, rejected z_map fits 0.88; GDD effect used -0.08, rejected 0.38-0.39. Among the 2,700 used fits: 3 with INLA mode.status != 0, 5 with a "Failed to factorize Q" warning, 19 with alpha sampled/INLA SD ratio outside 0.8-1.25, 36 above the INLA cap (5 transitions).
+
+### Model assumptions / Fitted vs observed time in state   (2026-11-17)
+- Question: Does the Weibull shape fit?
+- Old work: absent. `figures/A` A3a-c show alpha and fitted hazard curves only; `figures/B` B0 (`R/16_figures_B.R`) compares observed and predicted share changing per interval (belongs to row 5 and the previous-state check); `R/simulation/sim06f_observed_vs_fitted.R` is by time since disturbance.
+- Choices (Lukas): quantity = state survival S_i(t) per origin state; sojourns with an observed entry; undisturbed intervals only; Turnbull benchmark; 13 states, 0-50 y; predicted from per-sojourn covariates (draws with Rubin total covariance); disturbed part of a sojourn censored. After the data check: keep the undisturbed design (6a), no custom EM (out of scope); drop the row if it does not work with standard tools.
+- Done: nothing run in `R/analysis/`; skipped (Lukas, 17 Nov). Read-only check only.
+- Result: not done. Reasons: (1) data: of 8,981 intervals after an observed entry only 872 are undisturbed; 608 sojourns, 184 exits (11 to unmodelled destinations); exits per origin state: white_birch 30, other_temperate 28, fir 26, red_maple 18, black_spruce 17, regen 12, trembling_aspen 11, other_pioneer 9, cedar 6, white_spruce 7, yellow_birch 8, sugar_maple 10, jack_pine 2; median follow-up about 19 y, most sojourns censored. (2) method: sojourns are observed from their first visit after entry (truncation 2.5-15.5 y, median 5.5 y), so the observed curve needs an interval-censored AND left-truncated estimator; no standard package used here provides it (icenReg could not be installed in the VM from conda-forge; whether it supports truncation was not verified), and a hand-coded Turnbull EM is out of scope. Binning with midpoints was rejected (blurs time in state by up to the interval length, median 11 y).
+- Caveat (what can be claimed): the Weibull shape is not checked against observed time in state. What stands in for it: alpha with its CI per transition and the test of alpha = 1 (step 1), the Markov refit (robustness), and observed vs predicted transitions per interval (row 5). Do not claim the data confirm the Weibull shape.
+
+### Model assumptions / Covariate effects over time in state (proportional hazards)   (2026-11-17)
+- Question: Do effects stay constant over time in state?
+- Old work: absent. `R/09_hazard_ratios.R` states proportional hazards in a header comment (model statement, not a test); disturbance effects are already allowed to change with time since disturbance (TSD terms; `sim06f`, TSD scripts), on the TSD clock, not the time-in-state clock.
+- Choices (Lukas): skip unless a straightforward immediate test exists; none does, so skipped (17 Nov). Not run: nothing in `R/analysis/`.
+- Result: not done. Reasons: a test needs a covariate x log(time in state) term (Putter 4.4), which the INLA fits do not contain. Refitting is out of reach; the only route with existing code is extending `fit_map_v0` (MAP fit of the same Weibull likelihood) and fitting 90 transitions x 30 imputations on the imputed row data. The imputed exit times inside intervals were drawn under the fitted proportional-hazards Weibull, so such a test is biased towards "proportional" and has low power: only a rejection would be informative.
+- Caveat (what can be claimed): proportional hazards in time in state is an assumption for GDD, CMI and soil (and for the GDD x disturbance terms), not checked against the data. State it in the methods with row 7 (stated, not testable). What is allowed to vary: disturbance effects with TSD; the baseline hazard with time in state through alpha per transition.
+
+### Model assumptions / Imputation diagnostics   (2026-11-17)
+- Question: Is imputing change times valid? (This row: the imputation itself; whether it recovers the truth waits for the re-run simulations.)
+- Old work: `pooled_final_final.csv` (fmi, B, W), `fits/{mi_diag,p2_source,p1_fallback_by_state}_*`, `R/sensitivity/10_sensitivity_posthoc.R` S2/S3 -- partly: fmi and source counts stored, never summarised; S3 is labelled a Monte Carlo check of M = 30 but compares the first 30 valid fits with all valid fits (per transition min 30, median 30, max 35), so it does not answer it (wrong for that question); S2 (screen sensitivity) correct.
+- Choices (Lukas): Monte Carlo error of the pooled estimates as a share of the SE, sqrt(B/M)/sqrt(T), and the rule M >= 100 x fmi; fmi by parameter type (table + figure); source counts overall and per origin state; pooled vs stage-1 midpoint fits in SE units. Old simulation findings (coverage, interaction attenuation) not reported here: after the simulations are re-run.
+- Done: `R/analysis/1_04_imputation_diagnostics.R`, outputs `data-output/final/analysis/1_assumptions/1_04_{mc_error_by_parameter,fmi_mc_error_by_type,imputed_sources_overall,imputed_sources_by_origin,midpoint_vs_pooled,midpoint_shift_by_type}.csv` and `1_04_{fmi_by_type,midpoint_shift_by_type}` (png/pdf); the script stops unless T = W + (1 + 1/M) B for all 987 pooled rows, the P2 sources add up to 8,770 events in all 276 imputations, rule + draw = events of the modelled transitions (8,405), and stage-1 rows match the pooled rows.
+- Result: fraction of missing information and Monte Carlo error (M = 30):
+
+| Parameter type | n | fmi median (max) | MC error, median (max), share of SE | M < 100 x fmi |
+|---|---|---|---|---|
+| alpha | 90 | 0.33 (0.52) | 0.09 (0.12) | 57 |
+| intercept | 90 | 0.18 (0.42) | 0.06 (0.11) | 8 |
+| climate and soil | 269 | 0.08 (0.51) | 0.02 (0.13) | 2 |
+| disturbance | 180 | 0.05 (0.68) | 0.02 (0.15) | 1 |
+| GDD x disturbance | 179 | 0.05 (0.76) | 0.02 (0.16) | 4 |
+| TSD | 179 | 0.05 (0.65) | 0.02 (0.14) | 3 |
+| all | 987 | 0.08 (0.76) | 0.02 (0.16) | 75 |
+
+  Largest values: black_spruce->regen (fmi 0.46-0.76 for GDD x fire, GDD x heavy harvest, fire, TSD fire, GDD, alpha). Per imputation: 8,770 change times imputed (1,537 by the heavy-harvest rule, 6,868 drawn, 365 uniform = unmodelled destinations, 31 rule times at the interval end); P1 fallback entry (W/2) in 364 of 11,286 plots on average (273-488; 3.2%), highest in cedar (16%), white_spruce (15%), other_pioneer (11%), sugar_maple (11%). Pooled vs stage-1 midpoint fit (shift in SE units): median |shift| 0.08; 121 of 987 parameters differ by more than 0.5 SE and 54 by more than 1 SE, 34 of the 54 in the 12 X->regen transitions; the largest are black_spruce->regen and fir->regen (intercept 15 SE, harv_heavy 14 SE, alpha 0.76 vs 1.38 and 0.77 vs 1.70).
+- Caveat (what can be claimed): M = 30 is enough: no estimate would move by more than 0.16 SE with another set of imputations; only the rule-of-thumb limit is exceeded (57 of 90 alphas). For the X->regen exits (above all black_spruce, fir, jack_pine->regen: alpha, intercept, disturbance and TSD terms) the pooled estimates depend strongly on the imputation (heavy-harvest rule and P1 entries vs midpoint); this comparison says nothing about which is closer to the truth, so these terms stay conditional on the imputation until the simulations are re-run. The midpoint fit also differs in P1 (entry W/2), not only in P2.
+
+### Model assumptions / Observed vs predicted transitions   (2026-11-17)
+- Question: Does the model reproduce the data? Each observed interval is predicted over its own length (3-39 y), not P(10) / P(25).
+- Old work: `R/22_hindcast_space_for_time.R` + `22b` (`figures/H`), B0 in `R/16_figures_B.R` -- partly: R/22 predicts the end state of every interval over its own length with its own covariates, flags and TSD, but stores only four summaries (change, thermal index shift, share temperate, share boreal), by warming dose / years since first visit / period, time in state from the stage-1 rule; B0 covers 872 undisturbed intervals after an observed entry.
+- Choices (Lukas): (1) per origin -> destination cell (90 modelled routes, 13 stays, 66 unmodelled pairs); (2) engine of R/22 extended to all 13 end states (up to three moves, third approximated), results by interval-length bin; (3) time in state at the start from the model's own imputations (30 used imputations); (4) all 36,251 intervals plus disturbed vs undisturbed; (5) table plus two figures; (6) predicted: 95% band from 100 parameter draws (Rubin total covariance), observed: exact Poisson interval.
+- Done: `R/analysis/engine.R` (draws, eta, end-state prediction; copied from `R/17_figures_C.R` and `R/22_*`), `R/analysis/1_05_observed_vs_predicted.R`; outputs `data-output/final/analysis/1_assumptions/1_05_{end_state_counts,changes_by_group,counts_by_type}.csv`, `1_05_routes_observed_vs_predicted` and `1_05_ratio_by_interval_length` (png/pdf); cache `cache_1_05/` (41 MB, predictions per imputation and draw). The script stops unless the interval count, time in state >= 0, imputed change times for every change interval, rows of the predictions summing to 1 and observed route counts equal to row 0_01 hold. Point = mean over the 30 imputations with pooled estimates; band = 100 draws, draw r paired with imputation ((r - 1) mod 30) + 1.
+- Result: changes = end state differs from start state (observed; predicted point / draw median / 95% band):
+
+| Set | Intervals | Observed | Predicted (point) | Draw median (band) | Observed / point |
+|---|---|---|---|---|---|
+| all | 36,251 | 8,770 | 7,372 | 7,647 (7,517-7,782) | 1.19 |
+| 3-7 y | 6,465 | 1,209 | 842 | 881 | 1.44 |
+| 8-12 y | 18,020 | 4,093 | 3,398 | 3,531 | 1.20 |
+| 13-19 y | 11,216 | 3,273 | 2,940 | 3,035 | 1.11 |
+| 20+ y | 550 | 195 | 192 | 196 | 1.01 |
+| disturbed | 25,238 | 7,630 | 6,252 | 6,463 | 1.22 |
+| undisturbed | 11,013 | 1,140 | 1,120 | 1,177 | 1.02 |
+
+  Thermal groups of the origin 1.16-1.21; origin states 1.13-1.49 (cedar 1.49, white_spruce 1.40, other_pioneer 1.35, others <= 1.23). By type of cell (observed / predicted point): modelled routes 8,405 / 7,323, stays 27,481 / 28,879, unmodelled pairs 365 / 49. Routes: all 90 lie close to the 1:1 line, most above it; with >= 20 observed none is off by more than 1.5-fold (largest ratios red_maple->regen 54 / 41, sugar_maple->regen 78 / 60, regen->sugar_maple 67 / 52).
+- Caveat (what can be claimed): the model reproduces which routes are common but predicts 13-16% fewer changes than observed (point estimate 19% fewer), with the gap concentrated in disturbed intervals (ratio 1.22; undisturbed 1.02) and short intervals (3-7 y: 1.44; 20+ y: 1.01), in every thermal group. Unmodelled destinations explain 316 of the 1,398 missing changes (point). Not tested as causes: TSD held at its stored interval value in the prediction (not verified against the fit rows), hidden paths inside intervals, imputed time in state. The point estimate lies outside the band of its own draws (all 100 draws predict more changes than the point, by 3.7% on average); the draw median is given next to the point in all tables; which to use as headline is open.
+
