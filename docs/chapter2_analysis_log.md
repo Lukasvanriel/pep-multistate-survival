@@ -416,35 +416,61 @@ One entry per plan row, appended in order. Written by the agent working on the r
 - Caveat: time in state from imputation 1 only; band = parameter draws only; cells with few intervals (n < 40) are noisy. Two point values lie outside their draw band (stay 5539 vs band 5453-5517; other change 1070 vs band 1091-1143): the draws average a non-linear function, so their median need not equal the point value.
 
 
-### Step 2: one stay / Chance of still being in the state at 10/25/50 y   (2026-11-18)
-- Question: How persistent is each state? Quantity: S(t | a) = exp(-sum_j [H_ij(a + t) - H_ij(a)]), t = 10 / 25 / 50 y from now, a = time already spent in the state (scenario clock); all exits compete.
-- Old work: `R/16_figures_B.R` (`run_origin`, `B1_curves_point.csv`) -- partly: same S = exp(-sum H) and grid, but time in state 0 only, draws only at 50 y, own draws, 100-y curves, "fixed10" disturbance mode, no step check; reused only as a check (a = 0, undisturbed, GDD 0, 39 cells, max difference 6e-16). `R/20_figures_D3_real_plots.R` (real plots) not used: Step 2 is scenario stand only, and it evaluates part of `17_figures_C.R` by line number (brief section 6).
-- Choices (Lukas; plan, Conventions table "Scenario clock"): headline = 25 y in the state, undisturbed, GDD 0; comparisons change one input (GDD -1 / +1; fire, pest, light harvest, heavy harvest happening now, at 25 y; 10 and 40 y in state, undisturbed and with each disturbance; 17 scenarios per state); CMI, soil 0; exits without a term for the disturbance keep their undisturbed rate; regen: entry set (time in regen 0, disturbed at entry) for undisturbed and each of the four types, at GDD -1 / 0 / +1, no single headline type, plus the 17 standard scenarios for the existing regen stand (my reading of "same scenario set as every other state"); scenario stand only; 2,000 joint draws (seed 20261118, alpha <= 0 redrawn, as Step 1), 95% interval over the draws; step 0.1 y (chosen after the grid comparison); groups per state, thermal group, shade-tolerance group (other_temperate none), value = median of the group's states per draw, 17 standard scenarios (regen in the group tables = existing stand); type of move goes to row 3; no class marks (brief section 5).
-- Done: `R/analysis/3_01_persistence.R` and `stay_curve` / `DIST_TERMS` in `R/analysis/engine.R` (an outer() argument-order bug in my first version, alpha^(a + t) instead of (a + t)^alpha, was caught by the monotonicity check, diagnosed on the actual increments and fixed). Outputs `data-output/final/analysis/3_one_stay/3_01_{stay_by_state,stay_by_group,grid_check,grid_check_summary}.csv`, `3_01_{headline_by_state,headline_by_group,scenarios_S10,scenarios_S25,scenarios_S50}` (png/pdf), cache `cache_3_01/` (9.7 MB, one file per origin, dropped when inputs or the engine change). Script stops unless undisturbed S equals the closed form (204 cells, all draws, max difference 2e-16), the old B1 curves are reproduced (above), S is in [0, 1] and non-increasing in t and across horizons, and the point alpha equals `alpha_report_final.csv`.
-- Result: headline, S from now (point; 95% interval over draws for S(50)):
+### Step 2: one stay / 1. Chance of still being in the state at 10/25/50 y   (2026-11-19)
+- Question: How persistent is each state? Quantity: S_i(t) = exp(-sum_j H_ij(t)), t = 10 / 25 / 50 y from entry (time in state 0), all exits of the state competing.
+- Superseded: the 18 Nov version (scenario clock: a = 10 / 25 / 40 y in the state, disturbance now, 17 scenarios per state, regen entry set) was replaced by the redrawn plan of 19 Nov (rows 1-5 at the reference stand, drivers in row 6). Its outputs are in `data-output/final/analysis/3_one_stay/_to_delete/2026-11-18_scenario_clock/`, its script in `R/analysis/_to_delete/3_01_persistence_2026-11-18_scenario_clock.R`. The calculation `stay_curve` (engine) is reused; an outer() argument-order bug of its first version (alpha^(a + t) instead of (a + t)^alpha) had been caught by the monotonicity check, diagnosed on the actual increments and fixed on 18 Nov.
+- Old work: `R/16_figures_B.R` (`run_origin`, `B1_curves_point.csv`) -- partly: same S and grid, but its own draws, draws only at 50 y, 100-y curves, no step check; used as a check (below). `R/20_figures_D3_real_plots.R` not used (real plots are Steps 3-4; it evaluates part of `17_figures_C.R` by line number, brief section 6).
+- Choices (Lukas; plan, Conventions "Step 2 design"): reference stand = from entry, undisturbed, GDD, CMI, soil z = 0, the same for all 13 states (regen included, no special cases); no driver varied (row 6); 2,000 joint draws (seed 20261118 as Step 1, alpha <= 0 redrawn), 95% interval over the draws, point = pooled estimates; grid 0.1 y; groups per state, thermal group, shade-tolerance group (other_temperate none), group value = median of the group's states per draw; type of move not defined for S (row 3).
+- Done: `R/analysis/3_01_persistence.R` (calculation `stay_curve` in `R/analysis/engine.R`); outputs `data-output/final/analysis/3_one_stay/3_01_{stay_by_state,stay_by_group,grid_check}.csv` and `3_01_{by_state,by_group}` (png/pdf). Script stops unless S equals the closed form exp(-sum e^b0y t^alpha) for every draw (13 states x 3 horizons, max difference 2e-16), the point estimate reproduces the old `B1_curves_point.csv` (39 cells, max difference 6e-16), S is in [0, 1] and non-increasing in t and across the horizons, and the point alpha equals `alpha_report_final.csv`. Grid: S at constant covariates is exact on any step; 0.5 and 0.01 y give the same values as 0.1 y (max difference 0).
+- Result: S_i(t) from entry (point; 95% interval over draws for S(50)):
 
-| State (25 y in state, undisturbed, GDD 0) | S(10) | S(25) | S(50) | S(50) 95% |
-|---|---|---|---|---|
-| jack_pine | 0.86 | 0.65 | 0.35 | 0.18-0.52 |
-| white_spruce | 0.81 | 0.57 | 0.28 | 0.16-0.39 |
-| black_spruce | 0.96 | 0.89 | 0.78 | 0.73-0.82 |
-| fir | 0.82 | 0.56 | 0.25 | 0.20-0.29 |
-| white_birch | 0.82 | 0.59 | 0.31 | 0.25-0.36 |
-| trembling_aspen | 0.85 | 0.63 | 0.34 | 0.24-0.41 |
-| other_pioneer | 0.87 | 0.69 | 0.43 | 0.19-0.59 |
-| yellow_birch | 0.89 | 0.74 | 0.53 | 0.39-0.62 |
-| red_maple | 0.83 | 0.60 | 0.32 | 0.15-0.44 |
-| sugar_maple | 0.96 | 0.91 | 0.83 | 0.69-0.88 |
-| cedar | 0.90 | 0.77 | 0.59 | 0.38-0.73 |
-| other_temperate | 0.82 | 0.58 | 0.30 | 0.16-0.39 |
+| State | Exits kept | S(10) | S(25) | S(50) | S(50) 95% |
+|---|---|---|---|---|---|
+| regen | 12 | 0.93 | 0.68 | 0.24 | 0.18-0.30 |
+| jack_pine | 2 | 0.96 | 0.81 | 0.53 | 0.36-0.66 |
+| white_spruce | 5 | 0.90 | 0.70 | 0.40 | 0.28-0.49 |
+| black_spruce | 4 | 0.97 | 0.91 | 0.81 | 0.77-0.84 |
+| fir | 10 | 0.94 | 0.76 | 0.43 | 0.38-0.47 |
+| white_birch | 10 | 0.91 | 0.72 | 0.42 | 0.36-0.47 |
+| trembling_aspen | 9 | 0.94 | 0.78 | 0.49 | 0.41-0.54 |
+| other_pioneer | 6 | 0.93 | 0.79 | 0.54 | 0.33-0.63 |
+| yellow_birch | 7 | 0.92 | 0.79 | 0.59 | 0.46-0.66 |
+| red_maple | 6 | 0.91 | 0.71 | 0.43 | 0.26-0.53 |
+| sugar_maple | 5 | 0.97 | 0.91 | 0.83 | 0.70-0.88 |
+| cedar | 4 | 0.92 | 0.79 | 0.61 | 0.41-0.74 |
+| other_temperate | 10 | 0.89 | 0.69 | 0.40 | 0.27-0.46 |
 
-  Regen at entry (time in regen 0, GDD 0), S(10) / S(25) / S(50): undisturbed 0.93 / 0.68 / 0.24; fire 0.94 / 0.72 / 0.26; pest 0.88 / 0.44 / 0.03; light harvest 0.85 / 0.39 / 0.02; heavy harvest 0.92 / 0.57 / 0.07. Existing regen stand (25 y in regen, undisturbed): 0.71 / 0.36 / 0.07.
-  Groups (median of the group's states; S(10) / S(25) / S(50), 95% of S(50)): all 13 states 0.85 / 0.63 / 0.34 (0.28-0.40); boreal 0.84 / 0.60 / 0.32 (0.24-0.41); pioneer 0.85 / 0.63 / 0.34 (0.27-0.39); temperate 0.89 / 0.74 / 0.53 (0.37-0.60); intolerant 0.85 / 0.64 / 0.34 (0.27-0.41); intermediate 0.89 / 0.74 / 0.53 (0.37-0.60); tolerant 0.89 / 0.73 / 0.53 (0.47-0.58); regen (existing stand) 0.71 / 0.36 / 0.07 (0.04-0.10). Group intervals describe the fitted states; they are not tests of group differences (brief section 5).
-  Grid (point estimate, all 236 state x scenario combinations, S at 10 / 25 / 50 y), difference to the 0.1-y step: undisturbed scenarios exact at any step (1e-16); with a disturbance max |S(0.5) - S(0.1)| 0.0032 (disturbance scenarios) and 0.0033 (time in state), regen entry 3e-5; reference step 0.01: max |S(0.01) - S(0.1)| 1.4e-4. The step does not matter for row 1.
-  Scenario points: 25 y in state raises the chance of leaving relative to a stand at entry (alpha > 1); GDD +1 / -1 changes S(50) strongly for single states, down to 0.00 for regen at +1 (0.000-0.000) and other_temperate at -1 (0.001; 0.000-0.026), other_pioneer -1 0.02 (0.00-0.23), red_maple -1 0.03 (0.00-0.16); heavy harvest at 25 y lowers S(50) in every state (e.g. sugar_maple 0.83 -> 0.17, black_spruce 0.78 -> 0.13). Effects of the inputs are row 7 (differences per draw), not read here.
+  Groups (median of the group's states; S(10) / S(25) / S(50), 95% interval of S(50)): all 13 states 0.93 / 0.78 / 0.49 (0.42-0.52); regen 0.93 / 0.68 / 0.24 (0.18-0.30); boreal 0.95 / 0.79 / 0.48 (0.40-0.55); pioneer 0.93 / 0.78 / 0.49 (0.39-0.53); temperate 0.92 / 0.79 / 0.59 (0.43-0.64); intolerant 0.94 / 0.79 / 0.51 (0.41-0.54); tolerant 0.95 / 0.84 / 0.62 (0.56-0.65); intermediate 0.92 / 0.79 / 0.59 (0.43-0.64). Group intervals describe the fitted states; they are not tests of group differences (brief section 5). Regen is the least persistent state (S(50) 0.24); black spruce and sugar maple are the most persistent (0.81, 0.83); intervals are widest for jack pine, other pioneer, cedar and red maple.
 - Red flag: none.
 - Caveat (class, sentence from brief section 5): Undisturbed scenarios partly rest on transitions that practically only occur after harvest (Step 1, class B), so undisturbed results are less certain for states with many such exits, mainly regen and several temperate states.
-- Caveat (finding, Model assumptions): the model predicts 13-16% fewer changes than observed (1.22 in disturbed intervals, 1.02 undisturbed), so persistence is likely overstated, more so in the disturbed scenarios.
-- Caveat (finding, Model assumptions / brief section 5): instantaneous moves into regen at a heavy disturbance are under-predicted and returns to the previous state occur about twice as often as predicted; S under a disturbance is an upper bound on persistence (a lower bound on reorganisation).
-- Caveat: fire scenarios equal the headline for 7 of 13 states (white_spruce, other_pioneer, yellow_birch, red_maple, sugar_maple, cedar, other_temperate) and pest scenarios for 4 (jack_pine, other_pioneer, sugar_maple, other_temperate), because none of their exits has a term for that disturbance and those exits keep their undisturbed rate. That is the plan's assumption, not evidence that these states are unaffected (robustness section bounds it).
-- Caveat: the GDD +/-1 cells near 0 come from a few exits with very large hazard ratios per SD (Step 1, GDD hazard ratios 0.09-28); for regen at +1 the model puts essentially all stands out within 50 y.
+- Caveat (finding, Model assumptions): the model predicts 13-16% fewer changes than observed (1.22 in disturbed intervals, 1.02 undisturbed), so persistence is likely overstated.
+- Caveat (finding, Model assumptions / brief section 5): instantaneous moves into regen at a heavy disturbance are under-predicted and returns to the previous state occur about twice as often as predicted. S counts the first exit only: a stand that leaves and returns counts as having left (returns are Step 3).
+
+
+### Step 2: one stay / 2. Mean time in state   (2026-11-19)
+- Question: How long does a stand stay in its state (pace)? Quantity: m_i = integral from 0 to infinity of S_i(t) dt, from entry, all exits competing, at the reference stand (undisturbed, GDD, CMI, soil z = 0), the same for all 13 states.
+- Old work: `R/16_figures_B.R` (`rmst`, output `B2_residence_time.csv`) -- partly: same S, from entry, GDD 0 undisturbed among its scenarios, but the integral stops at 50 y ("years spent in the state, out of the first 50"), own 500 draws; no old script integrates S to infinity. Used as a check (below). `R/23b` E5, `R/13_figures_A.R` t_c and `R/26c` "turnover" are other quantities.
+- Choices (Lukas): integral to infinity, computed as a finite integral to T with S(T) < 1e-8, doubling T changes nothing (option 2, 19 Nov); no time grid (S is exact at the reference stand); 2,000 joint draws as row 1; point estimate, median over the draws, 95% interval over the draws; groups per state, thermal group, shade-tolerance group (other_temperate none), median of the group's states per draw; no scenarios (row 6).
+- Done: `R/analysis/3_02_mean_time.R` and `mean_time_draws` in `R/analysis/engine.R` (integral in doubling pieces so a curve that stays near 1 for long cannot be missed; then one extra piece [T, 2T] as the doubling check). Outputs `data-output/final/analysis/3_one_stay/3_02_{mean_time_by_state,mean_time_by_group}.csv` and `3_02_{by_state,by_group}` (png/pdf). Script stops unless: the closed form Gamma(1 + 1/alpha) rate^(-1/alpha) is reproduced for a single exit (alpha 1.5 and 0.7) and for two exits with equal alpha (relative difference <= 4e-10); S(10/25/50) from the same formula equals row 1 (6.7e-16); the 0-50 y integral reproduces the old `B2_residence_time.csv` at GDD 0 for all 13 states (difference < 5e-5 y); m is larger than the 0-50 y integral; and the share added by the doubling piece is below 1e-6 for every draw (max 1.5e-8).
+- Result: mean time in state from entry (years; point estimate, median over draws, 95% interval over draws):
+
+| State | Point | Median | 95% interval |
+|---|---|---|---|
+| regen | 36.9 | 36.5 | 33.3-39.8 |
+| jack_pine | 58.3 | 57.8 | 44.4-78.1 |
+| white_spruce | 48.2 | 46.7 | 38.2-58.7 |
+| black_spruce | 167.2 | 165.0 | 136.5-199.0 |
+| fir | 49.3 | 48.8 | 45.2-52.6 |
+| white_birch | 50.7 | 49.9 | 44.9-55.7 |
+| trembling_aspen | 55.8 | 54.4 | 47.7-61.9 |
+| other_pioneer | 64.6 | 59.4 | 42.4-87.9 |
+| yellow_birch | 78.5 | 74.1 | 57.2-97.1 |
+| red_maple | 51.4 | 48.5 | 36.7-64.4 |
+| sugar_maple | 253.1 | 226.0 | 126.3-426.2 |
+| cedar | 92.2 | 87.3 | 54.3-146.6 |
+| other_temperate | 48.3 | 45.5 | 37.0-56.4 |
+
+  Groups (median of the group's states; point, 95% interval): all 13 states 55.8 (49.0-60.2); regen 36.9 (33.3-39.8); boreal 53.8 (47.6-64.3); pioneer 55.8 (47.6-60.4); temperate 78.5 (54.8-91.3); intolerant 57.1 (48.9-62.4); tolerant 108.3 (87.4-123.7); intermediate 78.5 (54.8-91.4). Group intervals describe the fitted states; they are not tests of group differences (brief section 5). Regen is the fastest state (37 y); black spruce (167 y) and sugar maple (253 y) are by far the slowest, with the widest intervals in years (sugar maple 126-426).
+- Red flag: none.
+- Caveat (finding, Model assumptions): the model predicts 13-16% fewer changes than observed, so mean times are likely overstated.
+- Caveat (extrapolation): for black spruce and sugar maple most of the mean lies beyond the 55-y record (S(50) 0.81 and 0.83, row 1); their mean times describe the fitted Weibull tail, not observed durations. Property of the fitted process, not a forecast.

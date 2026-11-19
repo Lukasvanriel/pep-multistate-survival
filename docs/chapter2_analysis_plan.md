@@ -92,7 +92,7 @@ Structure (redrawn 19 Nov): rows 1-5 describe each state at the reference stand 
 | Quantity | Theory | Question | Source | Status |
 |---|---|---|---|---|
 | 1. Chance of still being in the state at 10/25/50 y | S_i(t) = exp(−Σ_j H_ij(t)), from entry | How persistent is each state? | Putter 3.2 | done 19 Nov: `R/analysis/3_01_persistence.R` (+ `stay_curve` in `R/analysis/engine.R`) -> `data-output/final/analysis/3_one_stay/3_01_*`; reference stand from entry; the 18 Nov scenario-clock version is in `_to_delete/` |
-| 2. Mean time in state | m_i = ∫ S_i(t) dt (Brice's turnover time −1/q_rr is the Markov case) | Pace | Brice 2.4.4 | |
+| 2. Mean time in state | m_i = ∫ S_i(t) dt (Brice's turnover time −1/q_rr is the Markov case) | Pace | Brice 2.4.4 | done 19 Nov: `R/analysis/3_02_mean_time.R` (+ `mean_time_draws` in `R/analysis/engine.R`) -> `data-output/final/analysis/3_one_stay/3_02_*` |
 | 3. Chance of leaving to each destination by 10/25/50 y | cumulative incidence CIF_ij(t) = ∫_0^t S_i(u) h_ij(u) du | Where do stands go, and when? | Putter 3.2 | |
 | 4. Destination shares | jump probabilities p_ij = CIF_ij(∞) (the embedded chain) | Direction | Brice 2.4.4 | |
 | 5. Entropy of destinations | −Σ_j p_ij log p_ij | How predictable is the next state? | Brice 2.4.4 | |

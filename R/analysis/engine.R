@@ -139,3 +139,20 @@ stay_curve <- function(m, o, a = 0, zg = 0, zc = 0, zs = 0, dist = "none", h = 0
   Hc <- t(matrix(apply(Hs, 1, cumsum), ncol = nr)); S <- cbind(1, exp(-Hc))
   stopifnot(all(is.finite(S)), max(S[, -1] - S[, -ncol(S)]) <= 1e-12, min(S) >= 0, max(S) <= 1 + 1e-12)
   list(t = TG, S = S) }
+
+# ---- mean time in state at the reference stand, from entry (Step 2, row 3_02; Lukas, 19 Nov) -------------------------------------------------------------------
+# m_i = integral_0^Inf S_i(t) dt with S_i(t) = exp(-sum_j exp(b0y_j) t^alpha_j) (exact, no time grid; covariates z = 0, undisturbed). Computed per parameter row as a finite integral:
+# pieces [0, T0], [T0, 2 T0], [2 T0, 4 T0], ... (R integrate() on each piece, so a curve that is flat near 1 for a long time and then falls cannot be missed) until S at the
+# end of a piece is below s_tol (1e-8) = T; then one more doubling piece [T, 2T] is integrated and its share of the total is returned (relchg): the doubling check.
+# Returns list(m = mean time per row, T = upper limit, relchg = share added by the extra piece). rows = optional subset of the parameter rows (1 = point estimate).
+mean_time_draws <- function(m, o, rows = NULL, T0 = 50, s_tol = 1e-8, max_pieces = 80L) {
+  ex <- m$EX[[o]]$lb; stopifnot(length(ex) > 0); X <- lapply(ex, function(lb) { x <- m$PAR[[lb]]; if (is.null(rows)) x else x[rows, , drop = FALSE] })
+  A <- do.call(cbind, lapply(X, function(x) x[, "alpha"])); R <- do.call(cbind, lapply(X, function(x) exp(x[, "b0y"]))); n <- nrow(A)
+  out <- numeric(n); Tm <- numeric(n); rc <- numeric(n)
+  for (i in seq_len(n)) { a <- A[i, ]; r <- R[i, ]; f <- function(t) as.vector(exp(-(outer(t, a, "^") %*% r)))
+    ig <- function(lo, hi) stats::integrate(f, lo, hi, rel.tol = 1e-10, abs.tol = 1e-12, subdivisions = 500L)$value
+    lo <- 0; hi <- T0; tot <- 0; k <- 0L
+    repeat { tot <- tot + ig(lo, hi); k <- k + 1L; if (f(hi) < s_tol) break; if (k >= max_pieces) stop("mean_time_draws: S(T) still above s_tol after ", k, " doublings (state ", o, ", row ", i, ")")
+      lo <- hi; hi <- 2 * hi }
+    extra <- ig(hi, 2 * hi); out[i] <- tot; Tm[i] <- hi; rc[i] <- extra / tot }
+  list(m = out, T = Tm, relchg = rc) }
