@@ -474,3 +474,32 @@ One entry per plan row, appended in order. Written by the agent working on the r
 - Red flag: none.
 - Caveat (finding, Model assumptions): the model predicts 13-16% fewer changes than observed, so mean times are likely overstated.
 - Caveat (extrapolation): for black spruce and sugar maple most of the mean lies beyond the 55-y record (S(50) 0.81 and 0.83, row 1); their mean times describe the fitted Weibull tail, not observed durations. Property of the fitted process, not a forecast.
+
+### Step 2: one stay / 3. Chance of leaving to each destination by 10/25/50 y   (2026-11-19)
+CIF_ij(t) = integral from 0 to t of S_i(u) h_ij(u) du, from entry, all exits competing, at the reference stand (undisturbed, GDD, CMI, soil z = 0), the same for all 13 states; t = 10, 25, 50 y.
+- Old work: `R/16_figures_B.R` (`cif`, `B1b_probability_at_50y.csv`, `B1_curves_point.csv`) -- partly: correct formula, 0.1-y midpoint rule, GDD 0 undisturbed from entry among its scenarios; 50-y horizon only with intervals (curves without intervals), own 500 draws, no group or type-of-move summaries. Used as a check (below).
+- Choices (Lukas): `integrate()`, no time grid; 2,000 joint draws as rows 1-2; point estimate, median over the draws, 95% interval over the draws; per transition as the base; origin groups (thermal, shade tolerance, all states) for each destination state, group value = median over the group's origin states that have the transition, per draw (option a, no structural zeros), `n_origins` given; type of move (into regen, out of regen, between states) per origin, CIFs of the origin's transitions of that type added up.
+- Done: `R/analysis/3_03_leaving.R`. Outputs `data-output/final/analysis/3_one_stay/3_03_{cif_by_transition,cif_by_group,cif_by_move_type,check_old_B1}.csv` and `3_03_{by_transition,by_group,by_move_type}` (png/pdf). Method detail: `integrate()` reported "integral probably divergent" for 4 of 2,000 draws (alpha 0.03-0.09, so the hazard is almost 1/u at 0; diagnosed before fixing, only the first piece [0, 10] failed). Fix: exact change of variable per exit, w = u^alpha_k (dH_k = r_k dw), same integral without the singularity. Script stops unless: closed form for one exit (alpha 1.5 and 0.7) and for two exits with equal alpha (1e-16); S_i(t) + sum_j CIF_ij(t) = 1 in every draw for all 13 states and 3 horizons (max difference 3.5e-11); CIF non-decreasing in t; the point estimates equal the old `B1b_probability_at_50y.csv` and `B1_curves_point.csv` (GDD 0, undisturbed, 10/25/50 y; 270 cells; max difference 1.1e-7; the old file's 13 extra rows are its "stay" rows).
+- Result: three largest destinations of each origin at 50 y from entry (point estimate, 95% interval over draws); all 90 transitions at 10/25/50 y are in `3_03_cif_by_transition.csv`:
+
+| Origin | Largest destinations at 50 y |
+|---|---|
+| regen | black_spruce 0.35 (0.27-0.43); fir 0.15 (0.12-0.19); white_birch 0.13 (0.09-0.19) |
+| jack_pine | black_spruce 0.44 (0.30-0.60); regen 0.04 (0.01-0.11) |
+| white_spruce | fir 0.35 (0.24-0.47); regen 0.09 (0.05-0.17); white_birch 0.08 (0.04-0.16) |
+| black_spruce | regen 0.10 (0.07-0.13); fir 0.05 (0.03-0.07); white_birch 0.02 (0.01-0.04) |
+| fir | regen 0.13 (0.10-0.17); white_birch 0.10 (0.08-0.13); black_spruce 0.09 (0.07-0.13) |
+| white_birch | fir 0.34 (0.29-0.39); black_spruce 0.07 (0.05-0.11); trembling_aspen 0.04 (0.03-0.06) |
+| trembling_aspen | white_birch 0.17 (0.12-0.24); fir 0.16 (0.11-0.23); black_spruce 0.06 (0.03-0.10) |
+| other_pioneer | white_birch 0.27 (0.17-0.39); fir 0.07 (0.02-0.24); red_maple 0.04 (0.02-0.12) |
+| yellow_birch | fir 0.18 (0.11-0.29); sugar_maple 0.08 (0.04-0.15); red_maple 0.05 (0.02-0.12) |
+| red_maple | fir 0.26 (0.15-0.40); white_birch 0.10 (0.05-0.19); sugar_maple 0.10 (0.04-0.21) |
+| sugar_maple | yellow_birch 0.07 (0.03-0.16); other_temperate 0.05 (0.02-0.09); red_maple 0.03 (0.02-0.06) |
+| cedar | fir 0.32 (0.19-0.51); yellow_birch 0.04 (0.01-0.11); other_temperate 0.01 (0.00-0.04) |
+| other_temperate | white_birch 0.11 (0.06-0.17); black_spruce 0.11 (0.07-0.17); fir 0.11 (0.05-0.20) |
+
+  Type of move at 50 y (point): regen out of regen 0.76 (0.71-0.82; equals 1 - S(50) of row 1); into regen 0.01 (yellow birch) to 0.14 (fir); between states 0.09 (black spruce) to 0.59 (other temperate). Fir is the main destination of white spruce, white birch, red maple and cedar (0.26-0.35); black spruce is the main destination of regen and jack pine (0.35-0.44). Group summaries per destination are in `3_03_cif_by_group.csv` (group intervals describe the fitted states; they are not tests of group differences, brief section 5).
+- Red flag: none.
+- Caveat (finding, Model assumptions): the model predicts 13-16% fewer changes than observed, so the chances of leaving are likely under-stated.
+- Caveat (group summaries): for a destination, a group's value uses only the origin states that have the transition; `n_origins` is smaller than the group size in many cells (for example boreal origins to fir: 2 of 4).
+- Housekeeping (Lukas, 19 Nov): in the group outputs of rows 1 and 2 the shade-tolerance groups are now ordered intolerant, intermediate, tolerant (csv and figures; values unchanged).
