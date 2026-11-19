@@ -116,3 +116,26 @@ corner_cls <- function(d, pair = FALSE) { d <- as.data.table(d); f <- as.charact
   cl <- if (pair) { a <- CLSMAP[paste(f, t, sep = "->")]; b <- CLSMAP[paste(t, f, sep = "->")]; fifelse(a == "B" | b == "B", "B", fifelse(a == "C" | b == "C", "C", "A")) } else unname(CLSMAP[paste(f, t, sep = "->")])
   d <- d[which(cl %in% c("B", "C"))][, cls := cl[cl %in% c("B", "C")]]
   ggplot2::geom_label(data = d, ggplot2::aes(label = cls), nudge_x = 0.33, nudge_y = 0.3, size = 1.4, fill = "white", colour = "black", label.size = 0, label.padding = grid::unit(0.06, "lines"), alpha = 0.8, inherit.aes = TRUE) }
+
+# ---- one stay of a scenario stand, all exits competing (Step 2, row 3_01; Lukas, 18 Nov) -----------------------------------------------------------------------
+# S(t | a) = exp(-sum_j [H_ij(a + t) - H_ij(a)]): chance of still being in state o t years from now, given the stand has already been a years in it (alpha's clock at a).
+# The scenario starts now: covariates are constant over the stay (z GDD zg, CMI zc, soil zs); a disturbance (fire, pest, harv_light, harv_heavy; "none") happens now, so
+# time since disturbance TSD = t (log(TSD + 1) via f_tsd); exits WITHOUT a term for that disturbance keep their undisturbed rate. Only the exits kept in the model compete
+# (dropped transitions have hazard 0). Grid: step h, exact Weibull increments (a + t)^alpha, TSD term at the step midpoint; for constant covariates S is exact at any h.
+# m = load_model() output; rows = optional subset of the parameter rows (1 = point estimate). Returns list(t = grid, S = draws x (n_steps + 1)).
+DIST_TERMS <- list(fire = c("fire_f", "gdd_x_fire", "tsd_fire"), pest = c("pest_f", "gdd_x_pest", "tsd_pest"),
+                   harv_light = c("harv_light", "gdd_x_harv_light", "tsd_harv_light"), harv_heavy = c("harv_heavy", "gdd_x_harv_heavy", "tsd_harv_heavy"))
+stay_curve <- function(m, o, a = 0, zg = 0, zc = 0, zs = 0, dist = "none", h = 0.1, tmax = 50, rows = NULL) {
+  nst <- as.integer(round(tmax / h)); TG <- (0:nst) * h; UM <- (TG[-1] + TG[-(nst + 1)]) / 2
+  ex <- m$EX[[o]]$lb; nr <- if (is.null(rows)) nrow(m$PAR[[1]]) else length(rows)
+  if (!length(ex)) return(list(t = TG, S = matrix(1, nr, nst + 1)))
+  Hs <- 0
+  for (lb in ex) { X <- m$PAR[[lb]]; if (!is.null(rows)) X <- X[rows, , drop = FALSE]
+    eta <- X[, "b0y"] + gcol(X, "z_gdd_3") * zg + gcol(X, "z_cmi_gs") * zc + gcol(X, "z_soil_pc1") * zs
+    pw <- outer(X[, "alpha"], a + TG, function(al, tt) tt^al); inc <- pw[, -1, drop = FALSE] - pw[, -(nst + 1), drop = FALSE]
+    tm <- DIST_TERMS[[dist]]
+    if (dist != "none" && tm[1] %in% colnames(X)) { eta <- eta + X[, tm[1]] + gcol(X, tm[2]) * zg
+      Hs <- Hs + exp(outer(eta, rep(1, nst)) + outer(gcol(X, tm[3]), f_tsd(UM))) * inc } else Hs <- Hs + exp(eta) * inc }
+  Hc <- t(matrix(apply(Hs, 1, cumsum), ncol = nr)); S <- cbind(1, exp(-Hc))
+  stopifnot(all(is.finite(S)), max(S[, -1] - S[, -ncol(S)]) <= 1e-12, min(S) >= 0, max(S) <= 1 + 1e-12)
+  list(t = TG, S = S) }
