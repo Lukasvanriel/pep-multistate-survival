@@ -91,12 +91,12 @@ Structure (redrawn 19 Nov): rows 1-5 describe each state at the reference stand 
 
 | Quantity | Theory | Question | Source | Status |
 |---|---|---|---|---|
-| 1. Chance of still being in the state at 10/25/50 y | S_i(t) = exp(−Σ_j H_ij(t)), from entry | How persistent is each state? | Putter 3.2 | to redo (19 Nov) at the reference stand from entry; the 18 Nov version (`3_01_persistence.R`, scenario clock) is superseded, its calculation (`stay_curve`) can be reused |
+| 1. Chance of still being in the state at 10/25/50 y | S_i(t) = exp(−Σ_j H_ij(t)), from entry | How persistent is each state? | Putter 3.2 | done 19 Nov: `R/analysis/3_01_persistence.R` (+ `stay_curve` in `R/analysis/engine.R`) -> `data-output/final/analysis/3_one_stay/3_01_*`; reference stand from entry; the 18 Nov scenario-clock version is in `_to_delete/` |
 | 2. Mean time in state | m_i = ∫ S_i(t) dt (Brice's turnover time −1/q_rr is the Markov case) | Pace | Brice 2.4.4 | |
 | 3. Chance of leaving to each destination by 10/25/50 y | cumulative incidence CIF_ij(t) = ∫_0^t S_i(u) h_ij(u) du | Where do stands go, and when? | Putter 3.2 | |
 | 4. Destination shares | jump probabilities p_ij = CIF_ij(∞) (the embedded chain) | Direction | Brice 2.4.4 | |
 | 5. Entropy of destinations | −Σ_j p_ij log p_ij | How predictable is the next state? | Brice 2.4.4 | |
-| 6. Each driver's effect on these quantities | change in S, m, CIF, p and entropy when one driver changes from the reference: GDD, CMI, soil (-1/+1 SD); memory (already 10/25/40 y in state: conditional survival S(a+h)/S(a) and the remaining stay); each disturbance on a stand 0/10/25/40 y in state, from the moment of the disturbance, vs the same stand undisturbed; non-linear in the hazards | Which drivers matter once exits compete, and how much? | Putter 3.3 | |
+| 6. Each driver's effect on these quantities | change in S, m, CIF, p and entropy when one driver changes from the reference: GDD, CMI, soil (-1/+1 SD); memory (a stand already a = 10/25/40 y in state vs a = 0: conditional survival S(a+h)/S(a); mean residual life m(a) = ∫ S(a+u) du / S(a); conditional cumulative incidence [CIF_ij(a+h) − CIF_ij(a)] / S(a) and the destination shares from a onwards; under alpha = 1 (Markov) all of these would equal their a = 0 values: the memoryless property); each disturbance on a stand 0/10/25/40 y in state, from the moment of the disturbance, vs the same stand undisturbed; non-linear in the hazards | Which drivers matter once exits compete, and how much? | Putter 3.3 | |
 | 7. Pace vs direction split | h_ij = (total exit hazard h_i·) × (share h_ij / h_i·); each driver's effect from row 6 split between the two factors | Does a driver act on how long a stand stays or on where it goes? | new feature | |
 | 8. Interaction on this scale | the GDD effect of row 6 in disturbed vs undisturbed stands | Does the interaction matter for outcomes? | new feature | |
 
