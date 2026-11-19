@@ -19,10 +19,10 @@ Notation: h_ij(t | x) = hazard from state i to j at time in state t with covaria
 | Convention | Decision |
 |---|---|
 | Starting state | each of the 13 states; the observed mix of states at first visit for whole-forest statements |
-| Scenario clock ("now"; replaces "time in state at start" and the disturbance timing, 18 Nov, Lukas) | A scenario starts "now". The stand has already been 10, 25 or 40 years in its state (25 = headline; from the observed time in state at disturbance: median and 25th/75th percentiles of 6,144 disturbances on stands not in regen, `R/analysis/conv_01_time_in_state_at_disturbance.py`); this is where alpha's clock (time in state) stands at the start. A disturbance, if any, happens now (time since disturbance starts at 0). Horizons 10/25/50 y count from now. Probabilities are conditional on the stand being in its state now. Regen: typical case = disturbed at entry (time in regen 0, disturbance now); a new disturbance on an existing regen stand uses 10/25/40; undisturbed regen is the rare case. Quantities defined from entry in theory (mean time in state, destination shares, steady state with pi proportional to nu times m) are also reported from time in state 0. Headline + comparisons: each comparison changes one input from the headline (climate, disturbance type, time in state now); inputs are not crossed |
+| Step 2 design (19 Nov, Lukas; replaces the "Scenario clock") | The same scenarios for all 13 states, no special cases; results are selected when writing, not when computing. Reference stand (Step 2 rows 1-5): from entry (time in state 0), undisturbed, GDD, CMI and soil at 0. Drivers (Step 2 row 6), each changed one at a time from the reference: GDD, CMI and soil at -1 and +1 SD (from entry); memory: a stand already 10, 25 or 40 years in its state, compared with the reference; each disturbance type (see "Disturbance"). Outcomes for every driver: survival at 10/25/50 y after the starting moment, mean time in state, destination shares, entropy. Step 2 row 7 splits each driver's effect into pace and direction; row 8 compares the GDD effect in disturbed vs undisturbed stands |
 | Climate (GDD) | −1 / 0 / +1 SD for comparisons; full gradient where we look for where something changes (decided per row) |
-| CMI, soil | 0 (network mean) in scenarios; check at ±1 SD later (lower priority) |
-| Disturbance | 10–50 y results: none, or one event of each type (fire, pest, light harvest, heavy harvest), happening now (see "Scenario clock"); exits without a term for that disturbance keep their undisturbed rate. Long run: recurring regimes (observed; no harvest; harvest only; fire and pest only; rates depending on climate) |
+| CMI, soil | 0 (network mean) in the reference stand; -1 and +1 SD as drivers in Step 2 (row 6); whether GDD conclusions hold at other site values is a Robustness check |
+| Disturbance | 10–50 y results: one event of each type (fire, pest, light harvest, heavy harvest) on a stand that has been 0, 10, 25 or 40 years in its state (0 = disturbed at entry; 10/25/40 = 25th percentile, median and 75th percentile of the observed time in state at 6,144 disturbances on stands not in regen, rounded; `R/analysis/conv_01_time_in_state_at_disturbance.py`). Compared with the same stand undisturbed; both start at the moment of the disturbance (time since disturbance 0), and horizons count from that moment. Exits without a term for that disturbance keep their undisturbed rate. Long run: recurring regimes (observed; no harvest; harvest only; fire and pest only; rates depending on climate) |
 | Horizons | 10, 25, 50 y; steady state. 100 y dropped (extrapolation; the convergence time gives the timescale between 50 y and the steady state) |
 | Convergence time | time for the distance between the composition and the steady state to halve |
 | Resolution | compute per state (or per transition); report per state, thermal group, shade-tolerance group, type of move (type of move only at steps 1–2); chosen per row |
@@ -40,7 +40,7 @@ Notation: h_ij(t | x) = hazard from state i to j at time in state t with covaria
 | Data | record contents; observed change between visits; disturbance regime; raw rates over calendar time; climate trend over the record (new) |
 | Model assumptions | fit validity; Weibull shape; proportional hazards; imputation; observed vs predicted; stated untestable assumptions; choice of clock (new) |
 | Step 1: hazard | baseline rate; ratio of reciprocal baseline rates (new); α and test of α = 1; GDD, CMI, soil effects; do effects differ between transitions (new); disturbance effects and decay with TSD; GDD × disturbance; α vs TSD in regen exits; previous-state check (new) |
-| Step 2: one stay | persistence at 10/25/50 y; mean time in state; chance of leaving to each destination; destination shares; entropy of destinations; pace vs direction split; each driver's effect on these; interaction on this scale |
+| Step 2: one stay | reference stand: persistence at 10/25/50 y; mean time in state; chance of leaving to each destination; destination shares; entropy of destinations. Then: each driver's effect on these; split of each effect into pace and direction; interaction on this scale |
 | Step 3: several changes | composition at 10/25/50 y; composition after a disturbance event; first passage into a group; pathway probabilities (new); balance point along GDD; number of moves and returns; tolerance shift of moves |
 | Step 4: long run (along the GDD gradient, per disturbance regime) | steady state; boreal–temperate boundary and its shift under disturbance (new); system turnover (new); system entropy (new); convergence time; steady state vs today's forest; analytic vs simulated steady state |
 | Space-for-time | within-plot predicted vs observed change |
@@ -87,16 +87,18 @@ Notation: h_ij(t | x) = hazard from state i to j at time in state t with covaria
 
 ## Step 2: one stay in a state (competing risks; built from all h_ij out of state i)
 
+Structure (redrawn 19 Nov): rows 1-5 describe each state at the reference stand (from entry, undisturbed, GDD/CMI/soil 0). Row 6 changes each driver one at a time from that reference and measures its effect on the row 1-5 quantities. Row 7 splits each driver's effect from row 6 into pace and direction. Row 8 is the interaction. All 13 states get the same scenarios (see Conventions, "Step 2 design" and "Disturbance").
+
 | Quantity | Theory | Question | Source | Status |
 |---|---|---|---|---|
-| Chance of still being in the state at 10/25/50 y | S_i(t) = exp(−Σ_j H_ij(t)) | How persistent is each state? | Putter 3.2 | |
-| Mean time in state | m_i = ∫ S_i(t) dt (Brice's turnover time −1/q_rr is the Markov case) | Pace | Brice 2.4.4 | |
-| Chance of leaving to each destination by 10/25/50 y | cumulative incidence CIF_ij(t) = ∫_0^t S_i(u) h_ij(u) du | Where do stands go, and when? | Putter 3.2 | |
-| Destination shares | jump probabilities p_ij = CIF_ij(∞) (the embedded chain) | Direction | Brice 2.4.4 | |
-| Entropy of destinations | −Σ_j p_ij log p_ij | How predictable is the next state? | Brice 2.4.4 | |
-| Pace vs direction split | h_ij = (total exit hazard h_i·) × (share h_ij / h_i·); a driver's effect split between the two factors | Does a driver act on pace or on direction? | new feature | |
-| Each driver's effect on these quantities | change in S_i, m_i, CIF, p when x changes; non-linear in the hazards | Which drivers matter once exits compete? | Putter 3.3 | |
-| Interaction on this scale | the same, for GDD × disturbance | Does the interaction matter for outcomes? | new feature | |
+| 1. Chance of still being in the state at 10/25/50 y | S_i(t) = exp(−Σ_j H_ij(t)), from entry | How persistent is each state? | Putter 3.2 | to redo (19 Nov) at the reference stand from entry; the 18 Nov version (`3_01_persistence.R`, scenario clock) is superseded, its calculation (`stay_curve`) can be reused |
+| 2. Mean time in state | m_i = ∫ S_i(t) dt (Brice's turnover time −1/q_rr is the Markov case) | Pace | Brice 2.4.4 | |
+| 3. Chance of leaving to each destination by 10/25/50 y | cumulative incidence CIF_ij(t) = ∫_0^t S_i(u) h_ij(u) du | Where do stands go, and when? | Putter 3.2 | |
+| 4. Destination shares | jump probabilities p_ij = CIF_ij(∞) (the embedded chain) | Direction | Brice 2.4.4 | |
+| 5. Entropy of destinations | −Σ_j p_ij log p_ij | How predictable is the next state? | Brice 2.4.4 | |
+| 6. Each driver's effect on these quantities | change in S, m, CIF, p and entropy when one driver changes from the reference: GDD, CMI, soil (-1/+1 SD); memory (already 10/25/40 y in state: conditional survival S(a+h)/S(a) and the remaining stay); each disturbance on a stand 0/10/25/40 y in state, from the moment of the disturbance, vs the same stand undisturbed; non-linear in the hazards | Which drivers matter once exits compete, and how much? | Putter 3.3 | |
+| 7. Pace vs direction split | h_ij = (total exit hazard h_i·) × (share h_ij / h_i·); each driver's effect from row 6 split between the two factors | Does a driver act on how long a stand stays or on where it goes? | new feature | |
+| 8. Interaction on this scale | the GDD effect of row 6 in disturbed vs undisturbed stands | Does the interaction matter for outcomes? | new feature | |
 
 ## Step 3: several changes (the process; semi-Markov kernel Q_ij(t) = CIF_ij(t))
 
