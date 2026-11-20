@@ -123,22 +123,26 @@ corner_cls <- function(d, pair = FALSE) { d <- as.data.table(d); f <- as.charact
 # time since disturbance TSD = t (log(TSD + 1) via f_tsd); exits WITHOUT a term for that disturbance keep their undisturbed rate. Only the exits kept in the model compete
 # (dropped transitions have hazard 0). Grid: step h, exact Weibull increments (a + t)^alpha, TSD term at the step midpoint; for constant covariates S is exact at any h.
 # m = load_model() output; rows = optional subset of the parameter rows (1 = point estimate). Returns list(t = grid, S = draws x (n_steps + 1)).
+# d (6c, Lukas 19 Nov) = time since disturbance at the start of the stay: TSD(t) = d + t, the disturbance terms are on from t = 0 (d = 0: the stay begins with the disturbance). cif = TRUE also returns $cif, a list (one element per exit) of draws x (n_steps + 1).
 DIST_TERMS <- list(fire = c("fire_f", "gdd_x_fire", "tsd_fire"), pest = c("pest_f", "gdd_x_pest", "tsd_pest"),
                    harv_light = c("harv_light", "gdd_x_harv_light", "tsd_harv_light"), harv_heavy = c("harv_heavy", "gdd_x_harv_heavy", "tsd_harv_heavy"))
-stay_curve <- function(m, o, a = 0, zg = 0, zc = 0, zs = 0, dist = "none", h = 0.1, tmax = 50, rows = NULL) {
+stay_curve <- function(m, o, a = 0, zg = 0, zc = 0, zs = 0, dist = "none", h = 0.1, tmax = 50, rows = NULL, d = 0, cif = FALSE) {
   nst <- as.integer(round(tmax / h)); TG <- (0:nst) * h; UM <- (TG[-1] + TG[-(nst + 1)]) / 2
   ex <- m$EX[[o]]$lb; nr <- if (is.null(rows)) nrow(m$PAR[[1]]) else length(rows)
   if (!length(ex)) return(list(t = TG, S = matrix(1, nr, nst + 1)))
-  Hs <- 0
+  Hs <- 0; DH <- list()
   for (lb in ex) { X <- m$PAR[[lb]]; if (!is.null(rows)) X <- X[rows, , drop = FALSE]
     eta <- X[, "b0y"] + gcol(X, "z_gdd_3") * zg + gcol(X, "z_cmi_gs") * zc + gcol(X, "z_soil_pc1") * zs
     pw <- outer(X[, "alpha"], a + TG, function(al, tt) tt^al); inc <- pw[, -1, drop = FALSE] - pw[, -(nst + 1), drop = FALSE]
     tm <- DIST_TERMS[[dist]]
     if (dist != "none" && tm[1] %in% colnames(X)) { eta <- eta + X[, tm[1]] + gcol(X, tm[2]) * zg
-      Hs <- Hs + exp(outer(eta, rep(1, nst)) + outer(gcol(X, tm[3]), f_tsd(UM))) * inc } else Hs <- Hs + exp(eta) * inc }
+      dh <- exp(outer(eta, rep(1, nst)) + outer(gcol(X, tm[3]), f_tsd(d + UM))) * inc } else dh <- exp(eta) * inc
+    Hs <- Hs + dh; if (cif) DH[[lb]] <- dh }
   Hc <- t(matrix(apply(Hs, 1, cumsum), ncol = nr)); S <- cbind(1, exp(-Hc))
   stopifnot(all(is.finite(S)), max(S[, -1] - S[, -ncol(S)]) <= 1e-12, min(S) >= 0, max(S) <= 1 + 1e-12)
-  list(t = TG, S = S) }
+  out <- list(t = TG, S = S)
+  if (cif) { Hp <- cbind(0, Hc[, -ncol(Hc), drop = FALSE]); Sm <- exp(-(Hp + Hc) / 2); out$cif <- lapply(DH, function(x) cbind(0, t(matrix(apply(x * Sm, 1, cumsum), ncol = nr)))) }   # per exit: cumulative incidence on the grid, increments dH_j x S at the step midpoint (as R/16_figures_B.R)
+  out }
 
 # ---- mean time in state at the reference stand, from entry (Step 2, row 3_02; Lukas, 19 Nov) -------------------------------------------------------------------
 # m_i = integral_0^Inf S_i(t) dt with S_i(t) = exp(-sum_j exp(b0y_j) t^alpha_j) (exact, no time grid; covariates z = 0, undisturbed). Computed per parameter row as a finite integral:
@@ -295,17 +299,34 @@ memory_outcomes <- function(m, a_set = c(10, 25, 40), h_set = SHARE_HOR, cores =
 
 # ---- table sets of one scenario against the reference, and writing them (shared by 6a, 6b, 6c) ---------------------------------------------------------------------------------------------
 # scn_tabs(ref, x): all paired tables of scenario outcome x against reference ref (objects with $by and $dest as returned by scenario_outcomes / memory_outcomes).
-scn_tabs <- function(ref, x, hz = c(10, 25, 50)) { L <- list()
+scn_tabs <- function(ref, x, hz = c(10, 25, 50), full = TRUE) { L <- list()
   for (h in hz) L[[paste0("S", h)]] <- tab_state(ref$by[[paste0("S", h)]], x$by[[paste0("S", h)]], "pp")
-  L$mtw <- tab_state(ref$by$m50, x$by$m50, "ratio"); L$mtf <- tab_state(ref$by$mfull, x$by$mfull, "ratio"); L$Hw <- tab_state(ref$by$Hwin, x$by$Hwin, "nats"); L$Hf <- tab_state(ref$by$Hfull, x$by$Hfull, "nats")
+  L$mtw <- tab_state(ref$by$m50, x$by$m50, "ratio"); L$Hw <- tab_state(ref$by$Hwin, x$by$Hwin, "nats"); if (full) { L$mtf <- tab_state(ref$by$mfull, x$by$mfull, "ratio"); L$Hf <- tab_state(ref$by$Hfull, x$by$Hfull, "nats") }
   for (h in hz) L[[paste0("cif", h)]] <- tab_dest(ref$dest[[paste0("cif", h)]], x$dest[[paste0("cif", h)]], "pp")
-  L$sw <- tab_dest(ref$dest$wshare, x$dest$wshare, "pp"); L$sf <- tab_dest(ref$dest$pfull, x$dest$pfull, "pp"); L }
+  L$sw <- tab_dest(ref$dest$wshare, x$dest$wshare, "pp"); if (full) L$sf <- tab_dest(ref$dest$pfull, x$dest$pfull, "pp"); L }
 # write_scn_tables(tg, SCN, out, prefix): tg = list (named by scenario id) of scn_tabs results; SCN = data.table with columns id, driver, level. Writes <prefix>_*.csv into out (one row set per scenario, columns driver, level).
-write_scn_tables <- function(tg, SCN, out, prefix, hz = c(10, 25, 50)) {
+write_scn_tables <- function(tg, SCN, out, prefix, hz = c(10, 25, 50), full = TRUE) {
   bind <- function(get) rbindlist(lapply(SCN$id, function(s) { d <- get(tg[[s]]); cbind(SCN[id == s, .(driver, level)], d) })); w <- function(d, nm) fwrite(d, file.path(out, paste0(prefix, "_", nm, ".csv")))
   addh <- function(d, h) { d[, horizon := h]; setcolorder(d, c("driver", "level", "horizon")); d }
   w(rbindlist(lapply(hz, function(h) addh(bind(function(L) L[[paste0("S", h)]]$state), h))), "S_by_state"); w(rbindlist(lapply(hz, function(h) addh(bind(function(L) L[[paste0("S", h)]]$group), h))), "S_by_group")
-  KM <- c(mtw = "meantime_window", mtf = "meantime_full", Hw = "entropy_window", Hf = "entropy_full"); for (key in names(KM)) { nm <- KM[[key]]; w(bind(function(L) L[[key]]$state), paste0(nm, "_by_state")); w(bind(function(L) L[[key]]$group), paste0(nm, "_by_group")) }
+  KM <- c(mtw = "meantime_window", mtf = "meantime_full", Hw = "entropy_window", Hf = "entropy_full"); if (!full) KM <- KM[c("mtw", "Hw")]; for (key in names(KM)) { nm <- KM[[key]]; w(bind(function(L) L[[key]]$state), paste0(nm, "_by_state")); w(bind(function(L) L[[key]]$group), paste0(nm, "_by_group")) }
   dest_out <- function(key, nm, hzs = NULL) { f <- function(part) if (is.null(hzs)) bind(function(L) L[[key]][[part]]) else rbindlist(lapply(hzs, function(h) addh(bind(function(L) L[[paste0(key, h)]][[part]]), h)))
     w(f("trans"), paste0(nm, "_by_transition")); w(f("og_state"), paste0(nm, "_origin_group_to_state")); w(f("o_dg"), paste0(nm, "_origin_to_dest_group")); w(f("og_dg"), paste0(nm, "_origin_group_to_dest_group")); w(f("mt"), paste0(nm, "_by_move_type")) }
-  dest_out("cif", "cif", hz); dest_out("sw", "share_window"); dest_out("sf", "share_full"); invisible(TRUE) }
+  dest_out("cif", "cif", hz); dest_out("sw", "share_window"); if (full) dest_out("sf", "share_full"); invisible(TRUE) }
+
+
+# ==== Step 2, row 6c (disturbance): window outcomes of a stay that begins d years after a disturbance (Lukas, 19 Nov) ======================================================================================
+# disturbed_outcomes(m, dist, d, h): dist in fire / pest / harv_light / harv_heavy, d = time since disturbance at the start of the stay (TSD(t) = d + t, terms on from t = 0, time in state starts at 0), GDD / CMI / soil 0.
+# stay_curve's grid (step h, exact Weibull increments, TSD term at the step midpoint); window only (S and CIF at 10/25/50 y from entry; mean time within 50 y = sum of S at the step midpoint (in H) x h; window shares; window entropy):
+# disturbed stands are not integrated beyond 50 y (the log(TSD + 1) term keeps growing outside the observed range). Same list structure as scenario_outcomes ($by, $dest); the full-stay entries are NA.
+disturbed_outcomes <- function(m, dist, d, h = 0.1, rows = NULL, cores = max(1L, min(parallel::detectCores() - 1L, 6L))) {
+  nd <- if (is.null(rows)) nrow(m$PAR[[1]]) else length(rows); ix <- round(c(10, 25, 50) / h) + 1L; ent <- function(p) { p <- p[p > 0]; -sum(p * log(p)) }
+  one <- function(o) { cu <- stay_curve(m, o, dist = dist, d = d, h = h, rows = rows, cif = TRUE); Sg <- cu$S; Sm <- sqrt(Sg[, -1, drop = FALSE] * Sg[, -ncol(Sg), drop = FALSE])
+    list(S = Sg[, ix, drop = FALSE], C = lapply(cu$cif, function(x) x[, ix, drop = FALSE]), m50 = rowSums(Sm) * h) }
+  res <- parallel::mclapply(ORDER, function(o) try(one(o)), mc.cores = cores); bad <- vapply(res, function(y) inherits(y, "try-error"), TRUE); if (any(bad)) stop("disturbed_outcomes failed: ", res[bad][[1]]); names(res) <- ORDER
+  mk <- function() matrix(NA_real_, nd, 13, dimnames = list(NULL, ORDER)); ar <- function() array(NA_real_, c(nd, 13, 13), dimnames = list(NULL, ORDER, ORDER))
+  by <- list(S10 = mk(), S25 = mk(), S50 = mk(), m50 = mk(), mfull = mk(), Hwin = mk(), Hfull = mk()); de <- list(cif10 = ar(), cif25 = ar(), cif50 = ar(), wshare = ar(), pfull = ar())
+  for (o in ORDER) { r <- res[[o]]; to <- m$EX[[o]]$to; by$S10[, o] <- r$S[, 1]; by$S25[, o] <- r$S[, 2]; by$S50[, o] <- r$S[, 3]; by$m50[, o] <- r$m50
+    W <- vapply(seq_along(to), function(k) r$C[[k]][, 3] / (1 - r$S[, 3]), numeric(nd)); if (!is.matrix(W)) W <- matrix(W, nrow = nd); by$Hwin[, o] <- apply(W, 1, ent)
+    for (k in seq_along(to)) { de$cif10[, o, to[k]] <- r$C[[k]][, 1]; de$cif25[, o, to[k]] <- r$C[[k]][, 2]; de$cif50[, o, to[k]] <- r$C[[k]][, 3]; de$wshare[, o, to[k]] <- W[, k] } }
+  list(by = by, dest = de) }
