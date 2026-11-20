@@ -215,16 +215,16 @@ mean_time_window <- function(m, o, hor = 50, rows = NULL, pieces = c(0, 10, 25, 
   A <- do.call(cbind, lapply(X, function(x) x[, "alpha"])); R <- do.call(cbind, lapply(X, function(x) exp(x[, "b0y"]))); pc <- pieces[pieces <= hor]; stopifnot(tail(pc, 1) == hor)
   vapply(seq_len(nrow(A)), function(i) { a <- A[i, ]; r <- R[i, ]; f <- function(t) as.vector(exp(-(outer(t, a, "^") %*% r)))
     sum(vapply(seq_len(length(pc) - 1L), function(j) stats::integrate(f, pc[j], pc[j + 1L], rel.tol = 1e-10, abs.tol = 1e-12, subdivisions = 500L)$value, 0)) }, 0) }
-# all outcomes of one scenario from entry. by: matrices draws x 13 (S10, S25, S50, m50 = mean time within 50 y, mfull = full-stay mean time, Hwin = entropy of the window shares, Hfull = entropy of p);
+# all outcomes of one scenario from entry. by: matrices draws x 13 (S10, S25, S50, mfull = full-stay mean time, Hwin = entropy of the window shares, Hfull = entropy of p);
 #   dest: arrays draws x 13 x 13 (origin, destination; NA = no such transition): cif10, cif25, cif50, wshare = CIF(50) / (1 - S(50)), pfull = p_ij (row 4).
 scenario_outcomes <- function(m, cores = max(1L, min(parallel::detectCores() - 1L, 6L))) {
   nd <- nrow(m$PAR[[1]]); SH <- share_draws(m, cores = cores); ent <- function(p) { p <- p[p > 0]; -sum(p * log(p)) }
   mk <- function() matrix(NA_real_, nd, 13, dimnames = list(NULL, ORDER)); ar <- function() array(NA_real_, c(nd, 13, 13), dimnames = list(NULL, ORDER, ORDER))
-  by <- list(S10 = mk(), S25 = mk(), S50 = mk(), m50 = mk(), mfull = mk(), Hwin = mk(), Hfull = mk()); de <- list(cif10 = ar(), cif25 = ar(), cif50 = ar(), wshare = ar(), pfull = ar())
+  by <- list(S10 = mk(), S25 = mk(), S50 = mk(), mfull = mk(), Hwin = mk(), Hfull = mk()); de <- list(cif10 = ar(), cif25 = ar(), cif50 = ar(), wshare = ar(), pfull = ar())
   ok <- function(x, what) { bad <- vapply(x, function(y) inherits(y, "try-error"), TRUE); if (any(bad)) stop(what, " failed: ", x[bad][[1]]); x }
-  m50 <- ok(parallel::mclapply(ORDER, function(o) try(mean_time_window(m, o)), mc.cores = cores), "mean_time_window"); mf <- ok(parallel::mclapply(ORDER, function(o) try(mean_time_draws(m, o)), mc.cores = cores), "mean_time_draws")
-  names(m50) <- ORDER; names(mf) <- ORDER
-  for (o in ORDER) { to <- m$EX[[o]]$to; Sh <- SH$S_hor[[o]]; by$S10[, o] <- Sh[, 1]; by$S25[, o] <- Sh[, 2]; by$S50[, o] <- Sh[, 3]; by$m50[, o] <- m50[[o]]; by$mfull[, o] <- mf[[o]]$m
+  mf <- ok(parallel::mclapply(ORDER, function(o) try(mean_time_draws(m, o)), mc.cores = cores), "mean_time_draws")
+  names(mf) <- ORDER
+  for (o in ORDER) { to <- m$EX[[o]]$to; Sh <- SH$S_hor[[o]]; by$S10[, o] <- Sh[, 1]; by$S25[, o] <- Sh[, 2]; by$S50[, o] <- Sh[, 3]; by$mfull[, o] <- mf[[o]]$m
     W <- SH$CIF[[o]][, , 3] / (1 - Sh[, 3]); if (!is.matrix(W)) W <- matrix(W, nrow = nd); by$Hwin[, o] <- apply(W, 1, ent); by$Hfull[, o] <- apply(SH$P[[o]], 1, ent)
     for (k in seq_along(to)) { de$cif10[, o, to[k]] <- SH$CIF[[o]][, k, 1]; de$cif25[, o, to[k]] <- SH$CIF[[o]][, k, 2]; de$cif50[, o, to[k]] <- SH$CIF[[o]][, k, 3]; de$wshare[, o, to[k]] <- W[, k]; de$pfull[, o, to[k]] <- SH$P[[o]][, k] } }
   list(by = by, dest = de, T = SH$T, S_T = SH$S_T, relchg = lapply(mf, `[[`, "relchg"), P = SH$P, CIF = SH$CIF, S_hor = SH$S_hor) }
@@ -283,18 +283,18 @@ tab_dest <- function(Ar, As, kind = "pp") { E <- EFF[[kind]](As, Ar); gdef <- gr
 # paired tables (tab_state, tab_dest) and figures can be reused; S_T = remainder of the full-stay integrals for the conditional stand (S(T) / S(a)); NULL while the resumable integrals are pending.
 memory_outcomes <- function(m, a_set = c(10, 25, 40), h_set = SHARE_HOR, cores = max(1L, min(parallel::detectCores() - 1L, 6L))) {
   stopifnot(all(a_set > 0), identical(as.numeric(h_set), c(10, 25, 50))); hor <- sort(unique(c(a_set, outer(a_set, h_set, "+")))); nd <- nrow(m$PAR[[1]]); SH <- share_draws(m, hor = hor, cores = cores); if (is.null(SH)) return(NULL)
-  ent <- function(p) { p <- p[p > 0]; -sum(p * log(p)) }; Tm <- unique(c(a_set, a_set + max(h_set))); ix <- function(t) match(t, hor)
+  ent <- function(p) { p <- p[p > 0]; -sum(p * log(p)) }; Tm <- a_set; ix <- function(t) match(t, hor)
   ok <- function(x, what) { bad <- vapply(x, function(y) inherits(y, "try-error"), TRUE); if (any(bad)) stop(what, " failed: ", x[bad][[1]]); x }
   Ia <- ok(parallel::mclapply(ORDER, function(o) try(vapply(Tm, function(t) mean_time_window(m, o, hor = t, pieces = c(0, t)), numeric(nd))), mc.cores = cores), "mean_time_window"); names(Ia) <- ORDER   # int_0^t S, draws x Tm
   mf <- ok(parallel::mclapply(ORDER, function(o) try(mean_time_draws(m, o)), mc.cores = cores), "mean_time_draws"); names(mf) <- ORDER
   mk <- function() matrix(NA_real_, nd, 13, dimnames = list(NULL, ORDER)); ar <- function() array(NA_real_, c(nd, 13, 13), dimnames = list(NULL, ORDER, ORDER)); out <- list()
-  for (a in a_set) { by <- list(S10 = mk(), S25 = mk(), S50 = mk(), m50 = mk(), mfull = mk(), Hwin = mk(), Hfull = mk()); de <- list(cif10 = ar(), cif25 = ar(), cif50 = ar(), wshare = ar(), pfull = ar()); S_T <- list(); relchg <- list()
-    for (o in ORDER) { to <- m$EX[[o]]$to; K <- length(to); Sh <- SH$S_hor[[o]]; CF <- SH$CIF[[o]]; Sa <- Sh[, ix(a)]; CFa <- CF[, , ix(a)]; Ia_a <- Ia[[o]][, match(a, Tm)]; Ia_b <- Ia[[o]][, match(a + max(h_set), Tm)]
+  for (a in a_set) { by <- list(S10 = mk(), S25 = mk(), S50 = mk(), mfull = mk(), Hwin = mk(), Hfull = mk()); de <- list(cif10 = ar(), cif25 = ar(), cif50 = ar(), wshare = ar(), pfull = ar()); S_T <- list(); relchg <- list()
+    for (o in ORDER) { to <- m$EX[[o]]$to; K <- length(to); Sh <- SH$S_hor[[o]]; CF <- SH$CIF[[o]]; Sa <- Sh[, ix(a)]; CFa <- CF[, , ix(a)]; Ia_a <- Ia[[o]][, match(a, Tm)];
       if (K == 1L) CFa <- matrix(CFa, nd, 1)
       Sc <- sapply(h_set, function(h) Sh[, ix(a + h)] / Sa); by$S10[, o] <- Sc[, 1]; by$S25[, o] <- Sc[, 2]; by$S50[, o] <- Sc[, 3]
       Cc <- lapply(seq_along(h_set), function(i) { x <- CF[, , ix(a + h_set[i])]; if (K == 1L) x <- matrix(x, nd, 1); (x - CFa) / Sa }); W <- Cc[[3]] / (1 - Sc[, 3]); Pc <- (SH$P[[o]] - CFa) / Sa
       for (k in seq_len(K)) { de$cif10[, o, to[k]] <- Cc[[1]][, k]; de$cif25[, o, to[k]] <- Cc[[2]][, k]; de$cif50[, o, to[k]] <- Cc[[3]][, k]; de$wshare[, o, to[k]] <- W[, k]; de$pfull[, o, to[k]] <- Pc[, k] }
-      by$m50[, o] <- (Ia_b - Ia_a) / Sa; by$mfull[, o] <- (mf[[o]]$m - Ia_a) / Sa; by$Hwin[, o] <- apply(W, 1, ent); by$Hfull[, o] <- apply(Pc, 1, ent); S_T[[o]] <- SH$S_T[[o]] / Sa; relchg[[o]] <- mf[[o]]$relchg }
+      by$mfull[, o] <- (mf[[o]]$m - Ia_a) / Sa; by$Hwin[, o] <- apply(W, 1, ent); by$Hfull[, o] <- apply(Pc, 1, ent); S_T[[o]] <- SH$S_T[[o]] / Sa; relchg[[o]] <- mf[[o]]$relchg }
     out[[as.character(a)]] <- list(by = by, dest = de, S_T = S_T, relchg = relchg) }
   out }
 
@@ -302,7 +302,7 @@ memory_outcomes <- function(m, a_set = c(10, 25, 40), h_set = SHARE_HOR, cores =
 # scn_tabs(ref, x): all paired tables of scenario outcome x against reference ref (objects with $by and $dest as returned by scenario_outcomes / memory_outcomes).
 scn_tabs <- function(ref, x, hz = c(10, 25, 50), full = TRUE) { L <- list()
   for (h in hz) L[[paste0("S", h)]] <- tab_state(ref$by[[paste0("S", h)]], x$by[[paste0("S", h)]], "pp")
-  L$mtw <- tab_state(ref$by$m50, x$by$m50, "ratio"); L$Hw <- tab_state(ref$by$Hwin, x$by$Hwin, "nats"); if (full) { L$mtf <- tab_state(ref$by$mfull, x$by$mfull, "ratio"); L$Hf <- tab_state(ref$by$Hfull, x$by$Hfull, "nats") }
+  L$Hw <- tab_state(ref$by$Hwin, x$by$Hwin, "nats"); if (full) { L$mtf <- tab_state(ref$by$mfull, x$by$mfull, "ratio"); L$Hf <- tab_state(ref$by$Hfull, x$by$Hfull, "nats") }
   for (h in hz) L[[paste0("cif", h)]] <- tab_dest(ref$dest[[paste0("cif", h)]], x$dest[[paste0("cif", h)]], "pp")
   L$sw <- tab_dest(ref$dest$wshare, x$dest$wshare, "pp"); if (full) L$sf <- tab_dest(ref$dest$pfull, x$dest$pfull, "pp"); L }
 # write_scn_tables(tg, SCN, out, prefix): tg = list (named by scenario id) of scn_tabs results; SCN = data.table with columns id, driver, level. Writes <prefix>_*.csv into out (one row set per scenario, columns driver, level).
@@ -310,7 +310,7 @@ write_scn_tables <- function(tg, SCN, out, prefix, hz = c(10, 25, 50), full = TR
   bind <- function(get) rbindlist(lapply(SCN$id, function(s) { d <- get(tg[[s]]); cbind(SCN[id == s, .(driver, level)], d) })); w <- function(d, nm) fwrite(d, file.path(out, paste0(prefix, "_", nm, ".csv")))
   addh <- function(d, h) { d[, horizon := h]; setcolorder(d, c("driver", "level", "horizon")); d }
   w(rbindlist(lapply(hz, function(h) addh(bind(function(L) L[[paste0("S", h)]]$state), h))), "S_by_state"); w(rbindlist(lapply(hz, function(h) addh(bind(function(L) L[[paste0("S", h)]]$group), h))), "S_by_group")
-  KM <- c(mtw = "meantime_window", mtf = "meantime_full", Hw = "entropy_window", Hf = "entropy_full"); if (!full) KM <- KM[c("mtw", "Hw")]; for (key in names(KM)) { nm <- KM[[key]]; w(bind(function(L) L[[key]]$state), paste0(nm, "_by_state")); w(bind(function(L) L[[key]]$group), paste0(nm, "_by_group")) }
+  KM <- c(mtf = "meantime_full", Hw = "entropy_window", Hf = "entropy_full"); if (!full) KM <- KM["Hw"]; for (key in names(KM)) { nm <- KM[[key]]; w(bind(function(L) L[[key]]$state), paste0(nm, "_by_state")); w(bind(function(L) L[[key]]$group), paste0(nm, "_by_group")) }
   dest_out <- function(key, nm, hzs = NULL) { f <- function(part) if (is.null(hzs)) bind(function(L) L[[key]][[part]]) else rbindlist(lapply(hzs, function(h) addh(bind(function(L) L[[paste0(key, h)]][[part]]), h)))
     w(f("trans"), paste0(nm, "_by_transition")); w(f("og_state"), paste0(nm, "_origin_group_to_state")); w(f("o_dg"), paste0(nm, "_origin_to_dest_group")); w(f("og_dg"), paste0(nm, "_origin_group_to_dest_group")); w(f("mt"), paste0(nm, "_by_move_type")) }
   dest_out("cif", "cif", hz); dest_out("sw", "share_window"); if (full) dest_out("sf", "share_full"); invisible(TRUE) }
@@ -318,16 +318,15 @@ write_scn_tables <- function(tg, SCN, out, prefix, hz = c(10, 25, 50), full = TR
 
 # ==== Step 2, row 6c (disturbance): window outcomes of a stay that begins d years after a disturbance (Lukas, 19 Nov) ======================================================================================
 # disturbed_outcomes(m, dist, d, h): dist in fire / pest / harv_light / harv_heavy, d = time since disturbance at the start of the stay (TSD(t) = d + t, terms on from t = 0, time in state starts at 0), GDD / CMI / soil 0.
-# stay_curve's grid (step h, exact Weibull increments, TSD term at the step midpoint); window only (S and CIF at 10/25/50 y from entry; mean time within 50 y = sum of S at the step midpoint (in H) x h; window shares; window entropy):
+# stay_curve's grid (step h, exact Weibull increments, TSD term at the step midpoint); window only (S and CIF at 10/25/50 y from entry; window shares; window entropy):
 # disturbed stands are not integrated beyond 50 y (the log(TSD + 1) term keeps growing outside the observed range). Same list structure as scenario_outcomes ($by, $dest); the full-stay entries are NA.
 disturbed_outcomes <- function(m, dist, d, h = 0.1, rows = NULL, cores = max(1L, min(parallel::detectCores() - 1L, 6L))) {
   nd <- if (is.null(rows)) nrow(m$PAR[[1]]) else length(rows); ix <- round(c(10, 25, 50) / h) + 1L; ent <- function(p) { p <- p[p > 0]; -sum(p * log(p)) }
-  one <- function(o) { cu <- stay_curve(m, o, dist = dist, d = d, h = h, rows = rows, cif = TRUE); Sg <- cu$S; Sm <- sqrt(Sg[, -1, drop = FALSE] * Sg[, -ncol(Sg), drop = FALSE])
-    list(S = Sg[, ix, drop = FALSE], C = lapply(cu$cif, function(x) x[, ix, drop = FALSE]), m50 = rowSums(Sm) * h) }
+  one <- function(o) { cu <- stay_curve(m, o, dist = dist, d = d, h = h, rows = rows, cif = TRUE); list(S = cu$S[, ix, drop = FALSE], C = lapply(cu$cif, function(x) x[, ix, drop = FALSE])) }
   res <- parallel::mclapply(ORDER, function(o) try(one(o)), mc.cores = cores); bad <- vapply(res, function(y) inherits(y, "try-error"), TRUE); if (any(bad)) stop("disturbed_outcomes failed: ", res[bad][[1]]); names(res) <- ORDER
   mk <- function() matrix(NA_real_, nd, 13, dimnames = list(NULL, ORDER)); ar <- function() array(NA_real_, c(nd, 13, 13), dimnames = list(NULL, ORDER, ORDER))
-  by <- list(S10 = mk(), S25 = mk(), S50 = mk(), m50 = mk(), mfull = mk(), Hwin = mk(), Hfull = mk()); de <- list(cif10 = ar(), cif25 = ar(), cif50 = ar(), wshare = ar(), pfull = ar())
-  for (o in ORDER) { r <- res[[o]]; to <- m$EX[[o]]$to; by$S10[, o] <- r$S[, 1]; by$S25[, o] <- r$S[, 2]; by$S50[, o] <- r$S[, 3]; by$m50[, o] <- r$m50
+  by <- list(S10 = mk(), S25 = mk(), S50 = mk(), mfull = mk(), Hwin = mk(), Hfull = mk()); de <- list(cif10 = ar(), cif25 = ar(), cif50 = ar(), wshare = ar(), pfull = ar())
+  for (o in ORDER) { r <- res[[o]]; to <- m$EX[[o]]$to; by$S10[, o] <- r$S[, 1]; by$S25[, o] <- r$S[, 2]; by$S50[, o] <- r$S[, 3]
     W <- vapply(seq_along(to), function(k) r$C[[k]][, 3] / (1 - r$S[, 3]), numeric(nd)); if (!is.matrix(W)) W <- matrix(W, nrow = nd); by$Hwin[, o] <- apply(W, 1, ent)
     for (k in seq_along(to)) { de$cif10[, o, to[k]] <- r$C[[k]][, 1]; de$cif25[, o, to[k]] <- r$C[[k]][, 2]; de$cif50[, o, to[k]] <- r$C[[k]][, 3]; de$wshare[, o, to[k]] <- W[, k] } }
   list(by = by, dest = de) }

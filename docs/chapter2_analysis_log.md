@@ -503,3 +503,353 @@ CIF_ij(t) = integral from 0 to t of S_i(u) h_ij(u) du, from entry, all exits com
 - Caveat (finding, Model assumptions): the model predicts 13-16% fewer changes than observed, so the chances of leaving are likely under-stated.
 - Caveat (group summaries): for a destination, a group's value uses only the origin states that have the transition; `n_origins` is smaller than the group size in many cells (for example boreal origins to fir: 2 of 4).
 - Housekeeping (Lukas, 19 Nov): in the group outputs of rows 1 and 2 the shade-tolerance groups are now ordered intolerant, intermediate, tolerant (csv and figures; values unchanged).
+
+
+### Step 2: one stay / 4. Destination shares   (2026-11-19)
+- Question: Where do stands go? Quantity: p_ij = CIF_ij(Inf) = integral from 0 to Inf of S_i(u) h_ij(u) du (jump probabilities of the embedded chain), from entry, all exits competing, at the reference stand (undisturbed, GDD, CMI, soil z = 0), the same for all 13 states. sum_j p_ij = 1 (all alpha > 0).
+- Old work: absent. `R/16_figures_B.R` has CIF(50 y) and P(next = j | moved by 50 y) = CIF(50) / (1 - S(50)), truncated at 50 y and conditional; `R/23_extended_quantities.R` E1 has the hazard shares h_ij / h_i. at each exit time t, not weighted over the exit times; row 3 stops at 50 y.
+- Choices (Lukas): the integral of row 3 (`integrate()`, exact change of variable w = u^alpha_k per exit, which removes the singularity at u = 0 for alpha < 1) over the pieces [0,10], [10,25], [25,50] of row 3, then [50,100], [100,200], ... (doubling, as row 2) until S(T) < 1e-8; no renormalisation; grouping as row 3 (per transition; origin groups to each destination state, median over the origin states that have the transition, `n_origins`; destination groups thermal and shade tolerance, summed per draw, per origin and per origin group; type of move per origin); heatmap of the 13 x 13 median plus group figures as row 3; same 2,000 draws as rows 1-3 (seed 20261118, alpha <= 0 redrawn), point = pooled estimates, central value = median over the draws, interval = 2.5-97.5 percentiles.
+- Done: `R/analysis/3_04_destination_shares.R`; outputs `data-output/final/analysis/3_one_stay/3_04_{share_by_transition,share_origin_group_to_state,share_origin_to_dest_group,share_origin_group_to_dest_group,share_by_move_type,check_row3,integration_limits}.csv` and figures `3_04_{heatmap,by_origin_group_to_state,by_dest_group_thermal,by_dest_group_tolerance,by_origin_group_to_dest_group_thermal,by_origin_group_to_dest_group_tolerance,by_move_type}` (png/pdf). Script stops unless: closed form for one exit (alpha 1.5 and 0.7) and for two exits with equal alpha (1e-7; max difference 9.4e-11); an independent t-space integral (no change of variable) for 104 draws with all alpha >= 1 (max difference 1.4e-12); sum_j p_ij + S(T) = 1 in every draw (3.5e-11; the same for the thermal destination groups); S(T) < 1e-8 in every draw (max 9.98e-9); p in [0, 1] and p >= CIF(50) in every draw; CIF(10/25/50) from the same run equals row 3's `3_03_cif_by_transition.csv` (270 cells; point and draw median, max difference 5e-16, so the draws are the same). Upper limit T (years; point estimate, largest over draws): regen 200 (400), fir 400 (400), black spruce 3,200 (3,200), sugar maple 6,400 (25,600), cedar 1,600 (12,800); all 13 in `3_04_integration_limits.csv`. Refactor (19 Nov, with row 5): the calculation (`share_one`, `pars_of`, `share_draws`) moved into `R/analysis/engine.R` so rows 4 and 5 share it; the 7 row 4 CSVs and the figures are identical after the move (compared); the previous script is in `R/analysis/_to_delete/3_04_destination_shares_2026-11-19.R`.
+- Result: three largest destinations from entry (point estimate; 95% interval over draws; all 90 transitions in `3_04_share_by_transition.csv`):
+
+| Origin | Largest destinations |
+|---|---|
+| regen | black_spruce 0.48 (0.39-0.55); fir 0.19 (0.14-0.25); white_birch 0.17 (0.12-0.24) |
+| jack_pine | black_spruce 0.92 (0.78-0.97); regen 0.08 (0.03-0.22) |
+| white_spruce | fir 0.58 (0.42-0.70); regen 0.16 (0.08-0.28); white_birch 0.13 (0.06-0.25) |
+| black_spruce | regen 0.67 (0.56-0.75); fir 0.18 (0.12-0.26); white_birch 0.09 (0.05-0.15) |
+| fir | regen 0.24 (0.18-0.30); white_birch 0.17 (0.13-0.21); black_spruce 0.15 (0.11-0.21) |
+| white_birch | fir 0.58 (0.50-0.64); black_spruce 0.13 (0.08-0.19); regen 0.07 (0.04-0.11) |
+| trembling_aspen | white_birch 0.33 (0.22-0.43); fir 0.28 (0.19-0.38); black_spruce 0.13 (0.07-0.21) |
+| other_pioneer | white_birch 0.60 (0.29-0.76); fir 0.16 (0.04-0.43); regen 0.09 (0.02-0.29) |
+| yellow_birch | fir 0.39 (0.23-0.55); sugar_maple 0.25 (0.12-0.39); red_maple 0.11 (0.04-0.23) |
+| red_maple | fir 0.44 (0.24-0.60); sugar_maple 0.18 (0.07-0.35); white_birch 0.17 (0.07-0.32) |
+| sugar_maple | yellow_birch 0.47 (0.17-0.71); other_temperate 0.30 (0.11-0.53); red_maple 0.11 (0.05-0.26) |
+| cedar | fir 0.76 (0.47-0.90); yellow_birch 0.17 (0.04-0.43); other_temperate 0.04 (0.01-0.16) |
+| other_temperate | white_birch 0.23 (0.10-0.35); black_spruce 0.20 (0.10-0.31); fir 0.16 (0.07-0.29) |
+
+  Type of move (point): into regen from 0.02 (other_temperate) and 0.03 (cedar) to 0.24 (fir) and 0.67 (black_spruce); out of regen 1.0 by definition; between states 0.33 (black_spruce) to 0.98 (other_temperate). Group intervals describe the fitted states; they are not tests of group differences (brief section 5). Group medians of shares do not sum to 1 (per-origin sums do).
+- Red flag: none.
+- Caveat (extrapolation): the shares need the whole stay, but by 50 y only 1 - S(50) of it has happened (row 1: black spruce 0.19, sugar maple 0.17, jack pine 0.47, yellow birch 0.41), and the limit T is 200-6,400 y. The shares of the slow states describe the fitted Weibull tail beyond the 55-y record: a property of the fitted process, not a forecast.
+- Caveat (route that dominates): black_spruce -> regen carries 0.67 of black spruce's exits; this route is the one whose fits mostly failed the screen and hit the INLA cap, and whose alpha depends on the imputation (1.38 pooled vs 0.76 midpoint; rows 1_01, 1_04, 2_03). The size of this share is conditional on that route's estimate.
+- Caveat (first exit): p_ij counts the first exit only; a stand that leaves and returns counts as having left (returns are Step 3; Step 1 row 9 shows returns about twice as often as predicted).
+
+
+### Step 2: one stay / 5. Entropy of destinations   (2026-11-19)
+- Question: How predictable is the next state? Quantity: H_i = -sum_j p_ij log p_ij (natural log), p_ij = destination shares of row 4, from entry, all exits competing, at the reference stand (undisturbed, GDD, CMI, soil z = 0), the same for all 13 states. H = 0 if one destination takes everything, log K if K destinations share equally.
+- Old work: absent. `R/21_figures_D4_D7.R` (D5) uses the same Shannon formula (natural log) but on the expected composition of the whole process over time (a Step 3 quantity), not on the exit shares of one stay; no script computes H_i from p_ij.
+- Choices (Lukas): raw H is the quantity, with K (number of kept exits), log K and H / log K as extra columns in the state table only (K limits H: fewer kept exits make a state look more predictable); j runs over the origin's kept exits only, unmodelled destinations p = 0 (as in rows 1-4), p as computed (no renormalisation); H computed in every draw from that draw's p_ij (same 2,000 draws as rows 1-4); point = pooled estimates, median over the draws, interval = 2.5-97.5 percentiles; grouping per state, thermal group, shade-tolerance group (other_temperate none), group value = median of the group's states per draw; figures by state and by group as row 2; the calculation of p moved into `engine.R` (see row 4).
+- Done: `R/analysis/3_05_entropy.R`; outputs `data-output/final/analysis/3_one_stay/3_05_{entropy_by_state,entropy_by_group}.csv` and `3_05_{by_state,by_group}` (png/pdf). Script stops unless: H of known shares (4e-16); sum_j p_ij + S(T) = 1 in every draw (3.5e-11); 0 <= H <= log K in every draw; H = log K sum p - sum p log(K p) in every draw (independent exact form, 9e-16); point shares and point H equal row 4's `3_04_share_by_transition.csv` (6e-16, 9e-16); group medians re-computed independently (9 groups, no difference). One check failed at first and was diagnosed before it was changed: its first form, H = log K - sum p log(K p), assumes sum p = 1, but sum p = 1 - S(T) with S(T) < 1e-8, so it differs by log K (sum p - 1), at most 2.5e-8 (measured: the difference equals log K (sum p - 1) to 1e-15 in all 13 states); the check now uses the exact form. The truncation moves H by at most 2.5e-8.
+- Result: entropy from entry (natural log; point estimate, 95% interval over draws; H / log K):
+
+| State | K | H | 95% interval | H / log K |
+|---|---|---|---|---|
+| regen | 12 | 1.54 | 1.41-1.69 | 0.62 |
+| jack_pine | 2 | 0.28 | 0.12-0.53 | 0.40 |
+| white_spruce | 5 | 1.21 | 0.97-1.42 | 0.75 |
+| black_spruce | 4 | 0.97 | 0.82-1.13 | 0.70 |
+| fir | 10 | 2.10 | 2.01-2.16 | 0.91 |
+| white_birch | 10 | 1.50 | 1.36-1.67 | 0.65 |
+| trembling_aspen | 9 | 1.77 | 1.60-1.91 | 0.81 |
+| other_pioneer | 6 | 1.25 | 0.89-1.57 | 0.70 |
+| yellow_birch | 7 | 1.62 | 1.36-1.78 | 0.83 |
+| red_maple | 6 | 1.53 | 1.24-1.68 | 0.85 |
+| sugar_maple | 5 | 1.25 | 0.88-1.48 | 0.78 |
+| cedar | 4 | 0.74 | 0.41-1.09 | 0.53 |
+| other_temperate | 10 | 2.04 | 1.85-2.15 | 0.89 |
+
+  Groups (median of the group's states; point, 95% interval): all 13 states 1.50 (1.30-1.57); regen 1.54 (1.41-1.69); boreal 1.09 (0.95-1.23); pioneer 1.50 (1.37-1.67); temperate 1.53 (1.27-1.65); intolerant 1.37 (1.19-1.56); intermediate 1.53 (1.24-1.65); tolerant 1.23 (1.05-1.38). Group intervals describe the fitted states; they are not tests of group differences (brief section 5). Fir and other temperate are the least predictable (H near log K); jack pine, cedar and black spruce the most; intervals are widest for jack pine, cedar, other pioneer and sugar maple, so most differences between states are not separated.
+- Red flag: none.
+- Caveat (unmodelled exits): H counts the kept exits only (p = 0 for unmodelled destinations, as in rows 1-4). Unmodelled events as a share of each origin's observed exits (`0_01_events_by_transition.csv`): cedar 28% (47 of 170), white_spruce 21% (61 of 285), other_pioneer 18% (33 of 183), jack_pine, red_maple, sugar_maple, trembling_aspen, black_spruce 5-9%, the other five states 0-3%; all states 4.2% (365 of 8,770). For cedar, white spruce and other pioneer H is understated (the next state looks more predictable than in the data).
+- Caveat (number of exits): H is limited by K (2 to 12), and K depends on which transitions had at least 15 events, so comparisons of raw H between states partly reflect K (H / log K in the table: 0.40 jack pine to 0.91 fir).
+- Caveat (carried from row 4): the shares of the slow states come from the fitted Weibull tail beyond the 55-y record (property of the fitted process, not a forecast); black spruce's H rests on black_spruce -> regen carrying 0.67 of its exits (that route's estimate depends on the imputation); p counts the first exit only.
+
+
+### Step 2: one stay / 6a. Climate and site drivers (GDD, CMI, soil PC1 at -1 and +1 SD)   (2026-11-19)
+- Question: Which of the climate and site drivers matter once exits compete, and how much? Each driver is moved alone from the reference stand (the other two at 0), from entry, undisturbed, for all 13 states, and the row 1-5 quantities are recomputed.
+- Old work: `R/16_figures_B.R` computed GDD -1/0/+1 and CMI and soil -1/+1 at 50 y only (S(50), mean time within 50 y, CIF(50), share among leavers = CIF/(1-S) per destination; point estimate with intervals, on a 0.1 y grid, no paired differences, no 10/25 y, no entropy, no full-stay quantities). Correct for what it covers: the new values reproduce all of them (S(50) to 1e-15, CIF(50) and shares to 1e-6; the differences are B's grid error). So CMI and soil were in B (50 y only).
+- Choices (Lukas): group effect = median over the group's states of each state's per-draw effect (interval over draws); destination groups and type of move follow rows 3-4 applied to the differences; every outcome of rows 1-5 is repeated for every scenario next to the reference and the paired difference (percentage points for S, CIF and shares; nats for entropy; ratio for mean time); window measures for every driver, full-stay mean time, shares and entropy added for these three drivers; a combined overview (S and entropy).
+- Done: `R/analysis/3_06a_drivers.R` (stages calc / tables / figs, each resumable because the shell allows 45 s per call; per-scenario results cached in `$HOME/cache/6a`, not in the project), `R/analysis/3_06_overview.R`, engine additions in `R/analysis/engine.R` (`scenario_model`, `mean_time_window`, `scenario_outcomes`, `tab_state`, `tab_dest`; `share_one` / `share_draws` now also return S(10/25/50) and `share_draws` can cache and resume). Before editing, the previous `engine.R` was committed (8499532). Rows 4 and 5 re-run after the edit: all 9 CSVs byte-identical to the earlier ones (figures not compared byte for byte).
+  Outputs: `data-output/final/analysis/3_one_stay/3_06_scenarios/6a/`: 23 tables `6a_*.csv` (S; full-stay mean time; entropy window and full: by state and by group; CIF at 10/25/50, window shares and full-stay shares: by transition, origin group to state, origin to destination group, origin group to destination group, by type of move), `6a_checks.csv`, `6a_check_old_B.csv`, and `figures/` (135 PNG and 135 PDF, 45 per driver: S, full-stay mean time, entropy window and full, each by state and by group (8); CIF at 10, 25 and 50 y, each by transition, origin group to state, destination group thermal and tolerance, origin group to destination group thermal and tolerance, type of move (7 x 3 = 21); window and full-stay shares, each as the same 7 plus the heatmap (16); top = reference and the two scenarios, bottom = paired difference). Overview in `3_one_stay/`: `3_06_overview_heatmap_{S10,S25,S50,H50}`, `3_06_overview_forest_{S10,S25,S50,H50}` (png/pdf), `3_06_overview_by_state.csv`, `3_06_overview_by_group.csv`.
+- Removed (19 Nov, Lukas): the mean time within the first 50 y is not in plan row 6; its tables, figures, overview panels and checks were removed (files moved to `_to_delete_mean_time_50y/` folders). The full-stay mean time and the mean residual life stay.
+- Checks (the script stops unless): reference stand equals rows 1-5 (S, mean time, CIF, shares, entropy; point and median, max difference 5e-13); S(50) + sum CIF(50) = 1 and window shares sum to 1 in every draw of every scenario (7e-11); sum p + S(T) = 1 (7e-11); S(10) >= S(25) >= S(50) and CIF nondecreasing in every draw; 0 <= H <= log K; S(T) < 1e-8 for all full-stay integrals (largest share added by one more doubling: 2.6e-8); closed-form S(10/25/50) equals `stay_curve` (1e-16, point, all scenarios and states); effect point = 100 x (scenario - reference) (1e-13); comparison with old B as above.
+- Result: effect on the 50-y window, point-effect = median over draws; **bold** = 95% interval over draws excludes the null (0, or 1 for the ratio). Full tables with intervals, 10/25 y and groups are in the CSVs.
+
+Change in the chance of still being in the state at 50 y (percentage points):
+
+| State | GDD -1 | GDD +1 | CMI -1 | CMI +1 | soil -1 | soil +1 |
+|---|---|---|---|---|---|---|
+| regen | **39.7** | **-23.4** | **4.9** | **-8.3** | **-8.1** | **7.5** |
+| jack_pine | **-21.6** | **16.9** | -0.3 | 0.1 | **13.3** | **-16.3** |
+| white_spruce | 2.4 | -10.4 | -3.5 | -3.8 | **-12.0** | **9.4** |
+| black_spruce | **3.5** | **-29.8** | -0.5 | **-3.2** | **-4.0** | **2.1** |
+| fir | **5.1** | **-21.1** | **-14.4** | **12.0** | -1.7 | 0.4 |
+| white_birch | **-13.3** | **-13.4** | -0.8 | **-8.7** | 1.1 | -2.2 |
+| trembling_aspen | -8.7 | **-8.4** | 4.4 | **-7.5** | -5.5 | 2.6 |
+| other_pioneer | **-43.9** | 4.7 | 3.1 | -7.5 | **-23.1** | **14.5** |
+| yellow_birch | **-30.5** | -5.4 | -0.6 | -1.8 | -3.7 | 0.1 |
+| red_maple | **-33.7** | **23.7** | -7.0 | 2.9 | -2.7 | 0.5 |
+| sugar_maple | -13.5 | -2.0 | -0.5 | -0.6 | -0.8 | 0.3 |
+| cedar | **-38.8** | **15.1** | -1.8 | 0.6 | **-9.8** | **7.2** |
+| other_temperate | **-36.1** | **21.9** | -5.2 | 1.9 | 3.8 | **-5.8** |
+
+Change in the entropy of the window shares (nats):
+
+| State | GDD -1 | GDD +1 | CMI -1 | CMI +1 | soil -1 | soil +1 |
+|---|---|---|---|---|---|---|
+| regen | -0.14 | **0.25** | -0.02 | -0.04 | **0.06** | -0.05 |
+| jack_pine | -0.00 | 0.00 | 0.02 | -0.02 | **0.10** | **-0.08** |
+| white_spruce | -0.03 | -0.00 | **0.22** | **-0.28** | 0.03 | -0.05 |
+| black_spruce | **-0.37** | -0.13 | **-0.23** | 0.09 | **0.13** | **-0.17** |
+| fir | **-0.36** | -0.02 | 0.02 | **-0.06** | -0.03 | 0.01 |
+| white_birch | **-0.21** | **0.34** | **0.21** | **-0.33** | -0.03 | 0.04 |
+| trembling_aspen | **-0.26** | 0.10 | 0.03 | -0.07 | 0.05 | -0.06 |
+| other_pioneer | **-0.78** | 0.21 | -0.13 | 0.08 | **-0.27** | 0.16 |
+| yellow_birch | **-0.43** | -0.01 | -0.05 | 0.02 | -0.01 | -0.04 |
+| red_maple | -0.23 | -0.05 | -0.02 | -0.07 | 0.01 | -0.04 |
+| sugar_maple | -0.34 | -0.14 | -0.01 | -0.05 | 0.00 | -0.01 |
+| cedar | -0.31 | **0.49** | 0.11 | -0.10 | 0.07 | -0.04 |
+| other_temperate | **-0.48** | -0.17 | -0.05 | -0.01 | -0.04 | -0.00 |
+
+  Interval excludes the null in (of 13 states): S(50) GDD -1 10, GDD +1 9, CMI -1 2, CMI +1 5, soil -1 6, soil +1 7; entropy GDD -1 7, GDD +1 3, CMI -1 3, CMI +1 3, soil -1 4, soil +1 2. GDD dominates; CMI and soil effects are mostly small.
+- Red flag: none.
+- Caveat (non-monotone GDD effect): for white birch (-13.3 at -1 SD, -13.4 at +1 SD) and trembling aspen (-8.7, -8.4) S(50) falls in both directions. This is possible with competing exits: the total exit hazard is a sum over exits, so if exits respond to GDD in opposite directions it can rise on both sides of GDD 0. The signs of the per-exit GDD coefficients for these two states were not checked.
+- Caveat (limits on what can be claimed): intervals are very wide in the sparse states (e.g. sugar maple GDD -1: -72.7 to +3.3), so their state-level effects should not be read individually; most entropy intervals include 0, so a change in the predictability of the destination is mostly not distinguishable from 0; regen at GDD +1 has the largest effect (point S(50) 0.003 against 0.243 at the reference; old B gives the same value).
+- Caveat: the class caveat (row 1), unmodelled exits and first exit only (rows 4-5) apply unchanged; the scenarios are -1 and +1 SD from the reference value 0 for every state, whether or not that range is observed for the state's own plots (not checked here).
+- Figures: all figure types of rows 1-5 for all three drivers, in PNG and PDF (first drawn at 50 y only and PNG only for CIF; corrected the same day).
+
+
+### Step 2: one stay / 6b. Memory (a stand already a = 10, 25, 40 y in the state vs a = 0)   (2026-11-19)
+- Question: Does a stand's exit behaviour depend on how long it has already been in the state? Under alpha = 1 (Markov) it would not (memoryless property); the Weibull allows the hazard to change with time in state. Each stand is undisturbed, GDD/CMI/soil 0, all 13 states, compared with a = 0 (the reference stand).
+- Old work: absent. No old script computes outcomes conditional on time already spent in a state (`stay_curve` in `engine.R` already had an age argument `a`; it is used here as an independent check of the conditional survival).
+- Choices (Lukas, plan row 6): conditional survival S(a+h)/S(a); mean residual life m(a) = int_a^Inf S / S(a); conditional cumulative incidence [CIF_ij(a+h) - CIF_ij(a)]/S(a); window shares CIF_c,ij(50)/(1 - S_c(50)) and full shares p_ij(a) = [p_ij - CIF_ij(a)]/S(a) with their entropy; h = 10/25/50 y; same outputs, groupings, effects (percentage points, nats, ratio) and group rule as 6a, against a = 0.
+- Done: `R/analysis/3_06b_memory.R` (stages calc / tables / figs, resumable); engine additions in `R/analysis/engine.R` (`memory_outcomes`; `share_draws` takes a horizon set; `scn_tabs` and `write_scn_tables` moved out of 6a so 6a and 6b share them) and shared figure code `R/analysis/scenario_figs.R` (6a now uses it). Before editing, `engine.R` was committed (49b8925). After the edits: all 27 6a CSVs byte-identical, four 6a figures re-drawn byte-identical, rows 4-5 re-run with freshly computed integrals: all 9 CSVs byte-identical.
+  Outputs: `data-output/final/analysis/3_one_stay/3_06_scenarios/6b/`: 23 tables `6b_*.csv` (same set as 6a, driver = memory, level = a), `6b_checks.csv`, `figures/` (45 PNG and 45 PDF, same figure types as 6a). The combined overview in `3_one_stay/` now includes the three ages (9 scenarios).
+- Removed (19 Nov, Lukas): the mean time within the first 50 y is not in plan row 6; its tables, figures, overview panels and checks were removed (files moved to `_to_delete_mean_time_50y/` folders). The full-stay mean time and the mean residual life stay.
+- Checks (the script stops unless): reference (a = 0) equals rows 1-5 (5e-13); S_c(h) + sum CIF_c(h) = 1, window shares sum to 1, sum p(a) + S(T)/S(a) = 1 in every draw (2e-15); S_c nonincreasing and CIF_c nondecreasing in h; 0 <= entropy <= log K; conditional S(10/25/50) equals `stay_curve(a)` (2e-16, point, all states); mean residual life equals a direct trapezoid integral of the conditional curve (1.3e-5 relative; 12 of 13 states reach S < 1e-6 by 3000 y); memoryless property: with alpha set to 1 for every route all conditional outcomes equal their a = 0 values (S, window entropy 4e-14; CIF and shares 1e-8; mean residual life 6e-7 y; full entropy 1e-8; 40 draws); effect point = 100 x (conditional - reference). Old B: no memory scenario, nothing to compare with.
+- Result: effect on the next 50 y compared with a = 0; point effect = median over draws; **bold** = 95% interval over draws excludes the null (0, or 1 for the ratio). Full tables (10/25 y, mean residual life, groups, routes) are in the CSVs.
+
+Change in the chance of still being in the state after 50 more years (percentage points):
+
+| State | a = 10 | a = 25 | a = 40 |
+|---|---|---|---|
+| regen | **-9.6** | **-17.1** | **-20.6** |
+| jack_pine | **-8.6** | **-17.4** | **-23.5** |
+| white_spruce | **-6.0** | **-11.5** | **-15.4** |
+| black_spruce | **-1.6** | **-3.2** | **-4.5** |
+| fir | **-9.0** | **-17.8** | **-23.7** |
+| white_birch | **-5.8** | **-11.2** | **-15.0** |
+| trembling_aspen | **-7.5** | **-15.3** | **-21.0** |
+| other_pioneer | -5.6 | **-11.3** | **-15.5** |
+| yellow_birch | **-2.9** | **-6.1** | **-8.7** |
+| red_maple | **-5.4** | **-10.6** | **-14.3** |
+| sugar_maple | -0.1 | -0.4 | -0.6 |
+| cedar | -1.1 | -2.5 | -3.5 |
+| other_temperate | **-4.8** | **-9.9** | **-13.7** |
+
+Ratio of the mean remaining time in the state (mean residual life):
+
+| State | a = 10 | a = 25 | a = 40 |
+|---|---|---|---|
+| regen | **0.79** | **0.59** | **0.47** |
+| jack_pine | **0.87** | **0.74** | **0.65** |
+| white_spruce | **0.89** | **0.78** | **0.71** |
+| black_spruce | **0.97** | **0.94** | **0.91** |
+| fir | **0.85** | **0.71** | **0.61** |
+| white_birch | **0.89** | **0.80** | **0.73** |
+| trembling_aspen | **0.88** | **0.76** | **0.67** |
+| other_pioneer | 0.91 | **0.81** | **0.74** |
+| yellow_birch | **0.95** | **0.89** | **0.85** |
+| red_maple | **0.90** | **0.80** | **0.73** |
+| sugar_maple | 1.00 | 0.99 | 0.98 |
+| cedar | 0.98 | 0.95 | 0.93 |
+| other_temperate | **0.91** | **0.81** | **0.74** |
+
+Change in the entropy of the window shares (nats):
+
+| State | a = 10 | a = 25 | a = 40 |
+|---|---|---|---|
+| regen | **-0.03** | **-0.08** | **-0.11** |
+| jack_pine | -0.00 | -0.01 | -0.01 |
+| white_spruce | -0.01 | -0.02 | -0.03 |
+| black_spruce | **-0.05** | **-0.09** | **-0.13** |
+| fir | 0.00 | -0.00 | -0.00 |
+| white_birch | -0.01 | -0.02 | -0.02 |
+| trembling_aspen | 0.02 | 0.05 | 0.06 |
+| other_pioneer | -0.02 | -0.03 | -0.03 |
+| yellow_birch | 0.02 | 0.03 | 0.03 |
+| red_maple | -0.00 | -0.00 | -0.01 |
+| sugar_maple | -0.01 | -0.03 | -0.03 |
+| cedar | 0.05 | 0.09 | 0.12 |
+| other_temperate | -0.04 | -0.09 | **-0.13** |
+
+  Memory lowers the chance of staying and shortens the remaining time in every state, and the effect grows with a; the total exit hazard therefore rises with time in the state. Sugar maple is the exception (S(50) effect -0.1 pp at a = 10; mean residual life ratio 1.00 to 0.98), cedar, black spruce and yellow birch change little. Interval excludes the null in (of 13 states): S(50) [10, 11, 11] for a = 10/25/40; mean residual life [10, 11, 11]; entropy [2, 2, 3].
+- Red flag: none.
+- Caveat (what can be claimed): the entropy effects are small and nearly all intervals include 0 (2 to 3 of 13 states exclude 0), so memory changes how long a stand stays but not detectably where it goes (row 7 asks this directly).
+- Caveat (not checked): how many observed stands per state actually reach a = 25 or 40 y in the state, i.e. whether the larger ages lie inside the observed range of time in state.
+- Caveat: the effects are properties of the fitted model for a stand that has been a years in the state (a model result, not an observed comparison of stands).
+
+
+### Step 2: one stay / 6c. Disturbance (fire, pest, light harvest, heavy harvest at time since disturbance d = 0, 10, 25, 40 y at the start of the stay vs undisturbed)   (2026-11-19)
+- Question: How does a stand that begins its stay a given time after a disturbance behave over the first 50 y compared with an undisturbed stand? Each disturbance type at d = 0, 10, 25, 40 y, all 13 states, GDD/CMI/soil 0.
+- Old work: partly. `R/16_figures_B.R` (`run_origin`) computed disturbed curves on a 0.1 y grid, with TSD = t (mode "entry") and TSD fixed at 10 (mode "fixed10"); its stored point quantities are S(50), mean time within 50 y, CIF(50) and the window share (`B_quantities.csv`). No draws, no d = 10/25/40, no groups.
+- Choices (Lukas, plan Conventions and row 6): stand followed from entry (time in state starts at 0); the disturbance has already happened, so its terms are on from t = 0 and TSD(t) = d + t; hazard of an exit with a term = alpha t^(alpha-1) exp(eta_0 + beta_k + c_k log(d + t + 1)); exits without a term keep the undisturbed rate; GDD x disturbance term zero at GDD 0; a disturbance switched on part-way is not implemented; window only (10/25/50 y), no integration beyond 50 y; grid scheme of `stay_curve` (0.1 y, exact Weibull increments, TSD at the step midpoint) with an exact within-step split of the leavers (see below) and a refinement check at 0.05 and 0.01 y; reference = undisturbed exact calculation (as 6a); outputs, groupings, effects (percentage points, ratio, nats) and group rule as 6a, window measures only.
+- Done: `R/analysis/3_06c_disturbance.R` (stages calc / refine / tables / fine / compare / figs, resumable). Method for the methods section: within each 0.1 y step the stands that leave are S(start of step) x (1 - exp(-dH)), with dH the step's total cumulative hazard from the exact Weibull increments (time since disturbance at the step midpoint), and they are divided among the exits in proportion to their share of dH, so that S + sum CIF = 1 at every step. Engine: `stay_curve` takes `d` and `cif` (per-exit CIF on the grid, this split), new `disturbed_outcomes`, and `full = FALSE` in `scn_tabs`, `write_scn_tables`, `scenario_figs` (no full-stay output). `engine.R` was committed before each edit (9b8d154, 08c84a8). First run used the survival at the step midpoint for the split (as `R/16_figures_B.R`); it broke S + sum CIF = 1 in a few draws (up to 0.27) and was replaced by the exact split on 19 Nov (brief rule). After the edits: `stay_curve` without `cif` identical to the committed version (13 states x 5 settings, max difference 0); all 27 6a CSVs byte-identical after rewriting; rows 1-5, 6a and 6b are not affected (exact integrals).
+  Outputs: `data-output/final/analysis/3_one_stay/3_06_scenarios/6c/`: 14 tables `6c_*.csv`, `6c_checks.csv`, `6c_check_old_B.csv`, `6c_check_refinement.csv`, `6c_check_exact_split.csv`, `figures/` (132 PNG and 132 PDF: 4 disturbances x S and entropy by state and by group, CIF at 10, 25 and 50 y, window-share figures). The combined overview in `3_one_stay/` now has 25 scenarios (S(10), S(25), S(50) and entropy).
+- Removed (19 Nov, Lukas): the mean time within the first 50 y is not in plan row 6; its tables, figures, overview panels and checks were removed from 6a, 6b and 6c (files moved to `_to_delete_mean_time_50y/` folders). The full-stay mean time (climate, site) and the mean residual life (memory) stay.
+- Checks: reference equals rows 1-5 (point and median); S + sum CIF = 1 at 10, 25 and 50 y in every draw, state and scenario (the script stops above 1e-10): largest 2.2e-16; d = 0 against old B (midpoint split; point values, 4 disturbances): S(50) identical (5e-16), CIF(50) and window share differ by at most 1.1e-06 and 1.2e-06 (probability), see `6c_check_old_B.csv`; origins with no term for the disturbance equal the reference up to the grid error (4.1e-5; fire 7 origins, pest 4); S nonincreasing, CIF nondecreasing, 0 <= entropy <= log K in every draw. Refinement (all 2,001 parameter rows, all 16 scenarios, 0.1 y against 0.01 y), largest difference: pooled point estimates S(50) 1.8e-05, CIF(50) 5.6e-05, window share 5.6e-05, entropy 8.1e-05 nats; over all draws S(50) 4.7e-03, CIF(50) 8.4e-03 (midpoint split: 0.25), window share 7.9e-03 (0.25), entropy 1.0e-02 nats (midpoint split: 0.21). Effect tables (`6c_check_exact_split.csv`, percentage points; median / lower / upper limit): old vs exact split at 0.1 y: CIF and shares by route median 0.00021 / 0.0013 / 0.23; S identical. Exact split 0.1 y vs 0.01 y: S(50) by state 0.005 / 0.06 / 0.0017, CIF and shares by route 0.011 / 0.083 / 0.19, by group pair 0.0059 / 0.01 / 0.019, entropy (nats) 5.6e-05 / 0.0028 / 8.3e-05; for CIF and shares the largest differences are in the 6 scenario-origin pairs that held the 47 previously affected cells.
+- Result: effect compared with the undisturbed stand; value = median over draws; **bold** = 95% interval over draws excludes the null (0, or 1 for the ratio). Origins with no term for the disturbance (fire: white_spruce, other_pioneer, yellow_birch, red_maple, sugar_maple, cedar, other_temperate; pest: jack_pine, other_pioneer, sugar_maple, other_temperate) are unchanged by construction (effect 0, ratio 1). Group, route and CIF tables are in the CSVs.
+
+Change in the chance of still being in the state after 50 y (percentage points):
+
+Fire (d = time since disturbance at the start of the stay):
+
+| State | d = 0 | d = 10 | d = 25 | d = 40 |
+|---|---|---|---|---|
+| regen | 1.2 | -1.0 | -3.6 | -5.7 |
+| jack_pine | 3.4 | 9.6 | 10.5 | 9.0 |
+| white_spruce | 0.0 | 0.0 | 0.0 | 0.0 |
+| black_spruce | **-39.3** | **-15.7** | **-6.2** | -1.9 |
+| fir | **-16.2** | **-8.3** | -3.6 | -0.9 |
+| white_birch | 8.2 | **14.8** | **16.1** | **16.1** |
+| trembling_aspen | 7.6 | 7.0 | 6.0 | 4.9 |
+| other_pioneer | 0.0 | 0.0 | 0.0 | 0.0 |
+| yellow_birch | 0.0 | 0.0 | 0.0 | 0.0 |
+| red_maple | 0.0 | 0.0 | 0.0 | 0.0 |
+| sugar_maple | 0.0 | 0.0 | 0.0 | 0.0 |
+| cedar | 0.0 | 0.0 | 0.0 | 0.0 |
+| other_temperate | 0.0 | 0.0 | 0.0 | 0.0 |
+
+Pest (d = time since disturbance at the start of the stay):
+
+| State | d = 0 | d = 10 | d = 25 | d = 40 |
+|---|---|---|---|---|
+| regen | **-20.6** | **-21.4** | **-22.2** | **-22.6** |
+| jack_pine | 0.0 | 0.0 | 0.0 | 0.0 |
+| white_spruce | **-23.3** | **-26.1** | **-28.8** | **-30.6** |
+| black_spruce | **-9.9** | **-7.1** | -5.8 | -5.2 |
+| fir | **-11.5** | 0.5 | **9.7** | **15.5** |
+| white_birch | **-16.1** | **-21.8** | **-27.6** | **-31.4** |
+| trembling_aspen | -9.9 | -11.8 | -15.0 | **-17.8** |
+| other_pioneer | 0.0 | 0.0 | 0.0 | 0.0 |
+| yellow_birch | -1.0 | -2.6 | -4.2 | -5.6 |
+| red_maple | 0.6 | -2.6 | -6.5 | -9.8 |
+| sugar_maple | 0.0 | 0.0 | 0.0 | 0.0 |
+| cedar | 14.8 | 8.9 | -0.8 | -9.6 |
+| other_temperate | 0.0 | 0.0 | 0.0 | 0.0 |
+
+Light harvest (d = time since disturbance at the start of the stay):
+
+| State | d = 0 | d = 10 | d = 25 | d = 40 |
+|---|---|---|---|---|
+| regen | **-21.7** | **-22.2** | **-22.7** | **-23.0** |
+| jack_pine | -6.4 | -8.7 | -13.2 | -15.9 |
+| white_spruce | -3.8 | -5.5 | -10.9 | -15.6 |
+| black_spruce | **-8.9** | -2.8 | -1.2 | -0.4 |
+| fir | -2.7 | 5.6 | 10.6 | **13.5** |
+| white_birch | **-15.5** | **-15.7** | **-17.7** | **-19.7** |
+| trembling_aspen | -6.3 | -2.0 | 0.5 | 1.9 |
+| other_pioneer | -17.7 | -14.6 | -12.5 | -11.2 |
+| yellow_birch | -11.1 | -8.6 | -9.2 | -10.0 |
+| red_maple | **-19.2** | **-18.9** | **-20.2** | **-21.6** |
+| sugar_maple | -7.7 | -6.9 | -7.7 | -8.5 |
+| cedar | -6.1 | -4.0 | -7.5 | -11.0 |
+| other_temperate | **-24.0** | **-20.5** | **-18.7** | **-17.8** |
+
+Heavy harvest (d = time since disturbance at the start of the stay):
+
+| State | d = 0 | d = 10 | d = 25 | d = 40 |
+|---|---|---|---|---|
+| regen | **-16.9** | **-19.0** | **-20.9** | **-21.9** |
+| jack_pine | **-30.0** | **-23.7** | -21.8 | -21.7 |
+| white_spruce | **-29.9** | **-21.0** | -15.8 | -12.7 |
+| black_spruce | **-55.1** | **-44.1** | **-35.8** | **-30.6** |
+| fir | **-12.7** | -4.5 | -0.4 | 0.8 |
+| white_birch | **-28.9** | **-26.8** | **-26.9** | **-27.7** |
+| trembling_aspen | **-25.4** | **-22.9** | **-22.1** | **-22.3** |
+| other_pioneer | **-37.0** | **-25.1** | **-21.4** | -19.8 |
+| yellow_birch | **-23.5** | **-22.5** | **-23.9** | **-25.7** |
+| red_maple | **-25.5** | **-22.8** | **-23.9** | **-25.4** |
+| sugar_maple | **-62.3** | **-55.7** | **-57.3** | **-59.5** |
+| cedar | **-44.0** | **-46.8** | **-52.0** | **-54.8** |
+| other_temperate | **-29.7** | **-27.6** | **-28.0** | **-28.8** |
+
+Change in the entropy of the window shares (nats):
+
+Fire (d = time since disturbance at the start of the stay):
+
+| State | d = 0 | d = 10 | d = 25 | d = 40 |
+|---|---|---|---|---|
+| regen | **0.22** | **0.18** | 0.13 | 0.08 |
+| jack_pine | **0.34** | **0.39** | **0.33** | **0.26** |
+| white_spruce | -0.00 | -0.00 | -0.00 | -0.00 |
+| black_spruce | **-0.75** | **-0.40** | **-0.18** | -0.06 |
+| fir | **-0.42** | **-0.17** | -0.07 | -0.03 |
+| white_birch | 0.24 | **0.42** | **0.43** | **0.40** |
+| trembling_aspen | 0.12 | 0.11 | 0.10 | 0.08 |
+| other_pioneer | -0.00 | -0.00 | -0.00 | -0.00 |
+| yellow_birch | 0.00 | 0.00 | 0.00 | 0.00 |
+| red_maple | -0.00 | -0.00 | -0.00 | -0.00 |
+| sugar_maple | -0.00 | -0.00 | -0.00 | -0.00 |
+| cedar | 0.00 | 0.00 | 0.00 | 0.00 |
+| other_temperate | -0.00 | -0.00 | -0.00 | -0.00 |
+
+Pest (d = time since disturbance at the start of the stay):
+
+| State | d = 0 | d = 10 | d = 25 | d = 40 |
+|---|---|---|---|---|
+| regen | -0.00 | -0.01 | -0.04 | -0.07 |
+| jack_pine | -0.00 | -0.00 | -0.00 | -0.00 |
+| white_spruce | -0.13 | -0.20 | **-0.27** | **-0.32** |
+| black_spruce | -0.11 | -0.19 | **-0.26** | **-0.30** |
+| fir | -0.08 | -0.06 | -0.05 | -0.05 |
+| white_birch | -0.03 | **-0.15** | **-0.27** | **-0.35** |
+| trembling_aspen | -0.15 | -0.20 | **-0.28** | **-0.35** |
+| other_pioneer | -0.00 | -0.00 | -0.00 | -0.00 |
+| yellow_birch | -0.01 | -0.05 | -0.09 | -0.12 |
+| red_maple | 0.03 | -0.02 | -0.10 | -0.16 |
+| sugar_maple | -0.00 | -0.00 | -0.00 | -0.00 |
+| cedar | 0.28 | 0.16 | 0.01 | -0.09 |
+| other_temperate | -0.00 | -0.00 | -0.00 | -0.00 |
+
+Light harvest (d = time since disturbance at the start of the stay):
+
+| State | d = 0 | d = 10 | d = 25 | d = 40 |
+|---|---|---|---|---|
+| regen | **0.39** | **0.40** | **0.41** | **0.40** |
+| jack_pine | 0.16 | 0.10 | 0.04 | -0.00 |
+| white_spruce | -0.04 | -0.25 | -0.41 | -0.50 |
+| black_spruce | 0.06 | 0.06 | 0.00 | -0.04 |
+| fir | -0.01 | -0.07 | -0.12 | -0.15 |
+| white_birch | 0.06 | -0.12 | -0.24 | -0.32 |
+| trembling_aspen | -0.10 | -0.16 | -0.20 | -0.22 |
+| other_pioneer | 0.12 | 0.08 | 0.05 | 0.03 |
+| yellow_birch | 0.07 | -0.14 | -0.30 | **-0.41** |
+| red_maple | 0.02 | -0.15 | -0.28 | **-0.36** |
+| sugar_maple | 0.12 | 0.01 | -0.05 | -0.09 |
+| cedar | 0.37 | 0.12 | -0.02 | -0.12 |
+| other_temperate | -0.10 | -0.12 | -0.14 | -0.15 |
+
+Heavy harvest (d = time since disturbance at the start of the stay):
+
+| State | d = 0 | d = 10 | d = 25 | d = 40 |
+|---|---|---|---|---|
+| regen | **0.23** | **0.19** | 0.15 | 0.11 |
+| jack_pine | 0.30 | **0.38** | **0.36** | **0.32** |
+| white_spruce | -0.18 | 0.08 | 0.11 | 0.11 |
+| black_spruce | **-0.79** | **-0.69** | **-0.59** | **-0.52** |
+| fir | **-0.62** | **-0.40** | **-0.33** | **-0.34** |
+| white_birch | -0.14 | -0.17 | **-0.25** | **-0.31** |
+| trembling_aspen | -0.16 | -0.09 | -0.07 | -0.08 |
+| other_pioneer | -0.05 | 0.22 | 0.20 | 0.17 |
+| yellow_birch | **-0.35** | **-0.48** | **-0.59** | **-0.66** |
+| red_maple | -0.23 | -0.40 | **-0.53** | **-0.60** |
+| sugar_maple | -0.18 | -0.19 | -0.35 | -0.46 |
+| cedar | 0.19 | -0.08 | -0.25 | -0.34 |
+| other_temperate | **-0.60** | **-0.43** | **-0.48** | **-0.55** |
+
+  States (of 13) whose interval excludes the null, for d = 0, 10, 25, 40: S(50): fire [2, 3, 2, 1]; pest [5, 4, 4, 5]; light harvest [5, 4, 4, 5]; heavy harvest [13, 12, 10, 9]. Entropy: fire [4, 5, 3, 2]; pest [0, 1, 4, 4]; light harvest [1, 1, 1, 3]; heavy harvest [5, 6, 7, 7].
+- Red flag: none.
+- Caveat (residual step size): with the exact split the accounting is exact, but survival itself still depends on the step in a few draws (an exit with alpha < 1 and a large disturbance term; S(50) differs by up to 0.005 between 0.1 and 0.01 y in the worst draw; pooled point estimates: 2e-5). The effect tables move by at most the amounts in Checks (S(50) interval limit 0.06 pp, CIF and shares 0.19 pp), small against the effects; the reported 0.1 y tables are used.
+- Caveat (method): window only, so the log(TSD + 1) term is not extrapolated beyond 50 y after the start of the stay; d = 25 and 40 apply the terms from the first day of the stay for stands that may lie outside the observed TSD range of the route (not checked here).
+- Caveat (carried): legacy TSD partly imputed; model predicts 13-16% fewer changes than observed (mostly in disturbed intervals). Class B / C: as in row 1 (harvest rows for class B routes indicate harvest dependence rather than a precise size).
