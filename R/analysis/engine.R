@@ -123,7 +123,7 @@ corner_cls <- function(d, pair = FALSE) { d <- as.data.table(d); f <- as.charact
 # time since disturbance TSD = t (log(TSD + 1) via f_tsd); exits WITHOUT a term for that disturbance keep their undisturbed rate. Only the exits kept in the model compete
 # (dropped transitions have hazard 0). Grid: step h, exact Weibull increments (a + t)^alpha, TSD term at the step midpoint; for constant covariates S is exact at any h.
 # m = load_model() output; rows = optional subset of the parameter rows (1 = point estimate). Returns list(t = grid, S = draws x (n_steps + 1)).
-# d (6c, Lukas 19 Nov) = time since disturbance at the start of the stay: TSD(t) = d + t, the disturbance terms are on from t = 0 (d = 0: the stay begins with the disturbance). cif = TRUE also returns $cif, a list (one element per exit) of draws x (n_steps + 1).
+# d (6c, Lukas 19 Nov) = time since disturbance at the start of the stay: TSD(t) = d + t, the disturbance terms are on from t = 0 (d = 0: the stay begins with the disturbance). cif = TRUE also returns $cif, a list (one element per exit) of draws x (n_steps + 1): per step, the leavers S(start) x (1 - exp(-dH)) are split across exits in proportion to their share of dH (exact; S + sum of CIF = 1 to machine precision at every step).
 DIST_TERMS <- list(fire = c("fire_f", "gdd_x_fire", "tsd_fire"), pest = c("pest_f", "gdd_x_pest", "tsd_pest"),
                    harv_light = c("harv_light", "gdd_x_harv_light", "tsd_harv_light"), harv_heavy = c("harv_heavy", "gdd_x_harv_heavy", "tsd_harv_heavy"))
 stay_curve <- function(m, o, a = 0, zg = 0, zc = 0, zs = 0, dist = "none", h = 0.1, tmax = 50, rows = NULL, d = 0, cif = FALSE) {
@@ -141,7 +141,8 @@ stay_curve <- function(m, o, a = 0, zg = 0, zc = 0, zs = 0, dist = "none", h = 0
   Hc <- t(matrix(apply(Hs, 1, cumsum), ncol = nr)); S <- cbind(1, exp(-Hc))
   stopifnot(all(is.finite(S)), max(S[, -1] - S[, -ncol(S)]) <= 1e-12, min(S) >= 0, max(S) <= 1 + 1e-12)
   out <- list(t = TG, S = S)
-  if (cif) { Hp <- cbind(0, Hc[, -ncol(Hc), drop = FALSE]); Sm <- exp(-(Hp + Hc) / 2); out$cif <- lapply(DH, function(x) cbind(0, t(matrix(apply(x * Sm, 1, cumsum), ncol = nr)))) }   # per exit: cumulative incidence on the grid, increments dH_j x S at the step midpoint (as R/16_figures_B.R)
+  if (cif) { Sp <- cbind(1, exp(-Hc[, -ncol(Hc), drop = FALSE])); lost <- Sp * (-expm1(-Hs)); Hs0 <- pmax(Hs, .Machine$double.xmin)   # exact within-step split (brief, 19 Nov): leavers = S(start of step) x (1 - exp(-dH)), dH = the step's total from the exact Weibull increments, divided across exits in proportion to their dH_j
+    out$cif <- lapply(DH, function(x) cbind(0, t(matrix(apply(lost * x / Hs0, 1, cumsum), ncol = nr)))) }
   out }
 
 # ---- mean time in state at the reference stand, from entry (Step 2, row 3_02; Lukas, 19 Nov) -------------------------------------------------------------------
