@@ -180,9 +180,9 @@ share_one <- function(a, r, hor = SHARE_HOR, s_tol = SHARE_S_TOL, max_doublings 
 pars_of <- function(m, o, rows) { X <- lapply(m$EX[[o]]$lb, function(lb) m$PAR[[lb]][rows, , drop = FALSE])
   list(A = do.call(cbind, lapply(X, function(x) x[, "alpha"])), R = do.call(cbind, lapply(X, function(x) exp(x[, "b0y"])))) }
 # all 13 origins, all parameter rows (row 1 = point estimate), in tasks origin x chunk of rows (parallel). Returns lists named by origin: P (draws x exits), CIF (draws x exits x horizons), T, S_T (per draw).
-share_draws <- function(m, chunk = 250L, cores = max(1L, min(parallel::detectCores() - 1L, 6L)), cache = getOption("share_cache"), budget = getOption("share_budget", Inf)) {
+share_draws <- function(m, chunk = 250L, cores = max(1L, min(parallel::detectCores() - 1L, 6L)), cache = getOption("share_cache"), budget = getOption("share_budget", Inf), hor = SHARE_HOR) {
   nd <- nrow(m$PAR[[1]]); ch <- split(seq_len(nd), ceiling(seq_len(nd) / chunk)); TK <- data.table::CJ(o = ORDER, c = seq_along(ch), sorted = FALSE)
-  task <- function(i) try({ rows <- ch[[TK$c[i]]]; pr <- pars_of(m, TK$o[i], rows); res <- lapply(seq_along(rows), function(k) share_one(pr$A[k, ], pr$R[k, ]))
+  task <- function(i) try({ rows <- ch[[TK$c[i]]]; pr <- pars_of(m, TK$o[i], rows); res <- lapply(seq_along(rows), function(k) share_one(pr$A[k, ], pr$R[k, ], hor = hor))
     list(p = do.call(rbind, lapply(res, `[[`, "p")), cif = aperm(simplify2array(lapply(res, `[[`, "cif")), c(3, 1, 2)), T = vapply(res, `[[`, 0, "T"), S_T = vapply(res, `[[`, 0, "S_T"), s_hor = do.call(rbind, lapply(res, `[[`, "S_hor"))) }, silent = TRUE)
   # cache (optional): one .rds per (origin, chunk) task in `cache`; stops after `budget` seconds and returns NULL while tasks are pending (call again to resume). Without cache: all tasks in one parallel run (as before).
   if (is.null(cache)) R1 <- parallel::mclapply(seq_len(nrow(TK)), task, mc.cores = cores, mc.preschedule = FALSE) else {
@@ -194,7 +194,7 @@ share_draws <- function(m, chunk = 250L, cores = max(1L, min(parallel::detectCor
   bad <- vapply(R1, function(x) inherits(x, "try-error") || !is.list(x), TRUE); if (any(bad)) stop("share_draws: integration failed for: ", paste(unique(TK$o[bad]), collapse = ", "), "\n", R1[bad][[1]])
   P <- CIF <- TT <- ST <- SHR <- list()
   for (o in ORDER) { z <- R1[which(TK$o == o)]; P[[o]] <- do.call(rbind, lapply(z, `[[`, "p")); TT[[o]] <- unlist(lapply(z, `[[`, "T")); ST[[o]] <- unlist(lapply(z, `[[`, "S_T")); SHR[[o]] <- do.call(rbind, lapply(z, `[[`, "s_hor"))
-    K <- dim(z[[1]]$cif)[2]; CIF[[o]] <- array(NA_real_, c(nd, K, length(SHARE_HOR))); r0 <- 0L
+    K <- dim(z[[1]]$cif)[2]; CIF[[o]] <- array(NA_real_, c(nd, K, length(hor))); r0 <- 0L
     for (x in z) { n <- dim(x$cif)[1]; CIF[[o]][r0 + seq_len(n), , ] <- x$cif; r0 <- r0 + n }; stopifnot(!anyNA(CIF[[o]]), nrow(P[[o]]) == nd) }
   list(P = P, CIF = CIF, T = TT, S_T = ST, S_hor = SHR) }   # S_hor: draws x horizons, S(10), S(25), S(50) (closed form)
 
@@ -269,3 +269,43 @@ tab_dest <- function(Ar, As, kind = "pp") { E <- EFF[[kind]](As, Ar); gdef <- gr
   mt <- rbindlist(lapply(ORDER, function(o) rbindlist(lapply(MT, function(ty) { if (is.na(Mr[1, o, ty])) return(NULL)
     as.data.table(c(list(origin = o, type = ty, n_transitions = sum(!is.na(Ar[1, o, ]) & vapply(ORDER, function(d) tyof(o, d) == ty, TRUE))), cols3(Mr[, o, ty], Ms[, o, ty], EM[, o, ty]))) }))))
   list(trans = tr, og_state = ogs, o_dg = odg, og_dg = ogdg, mt = mt) }
+
+
+# ==== Step 2, row 6b (memory): a stand already `a` years in the state, undisturbed, constant covariates, vs a = 0 (Lukas, 19 Nov) =====================================================================
+# Conditional on still being in the state at age a (hazards from the Weibull at age a + u): S_c(h) = S(a+h) / S(a); conditional cumulative incidence CIF_c,ij(h) = [CIF_ij(a+h) - CIF_ij(a)] / S(a);
+# window shares among stands that left within h after a: CIF_c,ij(h) / (1 - S_c(h)); full shares from a onwards p_ij(a) = [p_ij - CIF_ij(a)] / S(a); mean time within the next 50 y = [int_0^{a+50} S - int_0^a S] / S(a);
+# mean residual life m(a) = [int_0^Inf S - int_0^a S] / S(a). a = 0 is the reference stand (scenario_outcomes of the unchanged model; the identity is checked in 3_06b). Returns, per a, the same list structure as scenario_outcomes (by, dest) so the
+# paired tables (tab_state, tab_dest) and figures can be reused; S_T = remainder of the full-stay integrals for the conditional stand (S(T) / S(a)); NULL while the resumable integrals are pending.
+memory_outcomes <- function(m, a_set = c(10, 25, 40), h_set = SHARE_HOR, cores = max(1L, min(parallel::detectCores() - 1L, 6L))) {
+  stopifnot(all(a_set > 0), identical(as.numeric(h_set), c(10, 25, 50))); hor <- sort(unique(c(a_set, outer(a_set, h_set, "+")))); nd <- nrow(m$PAR[[1]]); SH <- share_draws(m, hor = hor, cores = cores); if (is.null(SH)) return(NULL)
+  ent <- function(p) { p <- p[p > 0]; -sum(p * log(p)) }; Tm <- unique(c(a_set, a_set + max(h_set))); ix <- function(t) match(t, hor)
+  ok <- function(x, what) { bad <- vapply(x, function(y) inherits(y, "try-error"), TRUE); if (any(bad)) stop(what, " failed: ", x[bad][[1]]); x }
+  Ia <- ok(parallel::mclapply(ORDER, function(o) try(vapply(Tm, function(t) mean_time_window(m, o, hor = t, pieces = c(0, t)), numeric(nd))), mc.cores = cores), "mean_time_window"); names(Ia) <- ORDER   # int_0^t S, draws x Tm
+  mf <- ok(parallel::mclapply(ORDER, function(o) try(mean_time_draws(m, o)), mc.cores = cores), "mean_time_draws"); names(mf) <- ORDER
+  mk <- function() matrix(NA_real_, nd, 13, dimnames = list(NULL, ORDER)); ar <- function() array(NA_real_, c(nd, 13, 13), dimnames = list(NULL, ORDER, ORDER)); out <- list()
+  for (a in a_set) { by <- list(S10 = mk(), S25 = mk(), S50 = mk(), m50 = mk(), mfull = mk(), Hwin = mk(), Hfull = mk()); de <- list(cif10 = ar(), cif25 = ar(), cif50 = ar(), wshare = ar(), pfull = ar()); S_T <- list(); relchg <- list()
+    for (o in ORDER) { to <- m$EX[[o]]$to; K <- length(to); Sh <- SH$S_hor[[o]]; CF <- SH$CIF[[o]]; Sa <- Sh[, ix(a)]; CFa <- CF[, , ix(a)]; Ia_a <- Ia[[o]][, match(a, Tm)]; Ia_b <- Ia[[o]][, match(a + max(h_set), Tm)]
+      if (K == 1L) CFa <- matrix(CFa, nd, 1)
+      Sc <- sapply(h_set, function(h) Sh[, ix(a + h)] / Sa); by$S10[, o] <- Sc[, 1]; by$S25[, o] <- Sc[, 2]; by$S50[, o] <- Sc[, 3]
+      Cc <- lapply(seq_along(h_set), function(i) { x <- CF[, , ix(a + h_set[i])]; if (K == 1L) x <- matrix(x, nd, 1); (x - CFa) / Sa }); W <- Cc[[3]] / (1 - Sc[, 3]); Pc <- (SH$P[[o]] - CFa) / Sa
+      for (k in seq_len(K)) { de$cif10[, o, to[k]] <- Cc[[1]][, k]; de$cif25[, o, to[k]] <- Cc[[2]][, k]; de$cif50[, o, to[k]] <- Cc[[3]][, k]; de$wshare[, o, to[k]] <- W[, k]; de$pfull[, o, to[k]] <- Pc[, k] }
+      by$m50[, o] <- (Ia_b - Ia_a) / Sa; by$mfull[, o] <- (mf[[o]]$m - Ia_a) / Sa; by$Hwin[, o] <- apply(W, 1, ent); by$Hfull[, o] <- apply(Pc, 1, ent); S_T[[o]] <- SH$S_T[[o]] / Sa; relchg[[o]] <- mf[[o]]$relchg }
+    out[[as.character(a)]] <- list(by = by, dest = de, S_T = S_T, relchg = relchg) }
+  out }
+
+# ---- table sets of one scenario against the reference, and writing them (shared by 6a, 6b, 6c) ---------------------------------------------------------------------------------------------
+# scn_tabs(ref, x): all paired tables of scenario outcome x against reference ref (objects with $by and $dest as returned by scenario_outcomes / memory_outcomes).
+scn_tabs <- function(ref, x, hz = c(10, 25, 50)) { L <- list()
+  for (h in hz) L[[paste0("S", h)]] <- tab_state(ref$by[[paste0("S", h)]], x$by[[paste0("S", h)]], "pp")
+  L$mtw <- tab_state(ref$by$m50, x$by$m50, "ratio"); L$mtf <- tab_state(ref$by$mfull, x$by$mfull, "ratio"); L$Hw <- tab_state(ref$by$Hwin, x$by$Hwin, "nats"); L$Hf <- tab_state(ref$by$Hfull, x$by$Hfull, "nats")
+  for (h in hz) L[[paste0("cif", h)]] <- tab_dest(ref$dest[[paste0("cif", h)]], x$dest[[paste0("cif", h)]], "pp")
+  L$sw <- tab_dest(ref$dest$wshare, x$dest$wshare, "pp"); L$sf <- tab_dest(ref$dest$pfull, x$dest$pfull, "pp"); L }
+# write_scn_tables(tg, SCN, out, prefix): tg = list (named by scenario id) of scn_tabs results; SCN = data.table with columns id, driver, level. Writes <prefix>_*.csv into out (one row set per scenario, columns driver, level).
+write_scn_tables <- function(tg, SCN, out, prefix, hz = c(10, 25, 50)) {
+  bind <- function(get) rbindlist(lapply(SCN$id, function(s) { d <- get(tg[[s]]); cbind(SCN[id == s, .(driver, level)], d) })); w <- function(d, nm) fwrite(d, file.path(out, paste0(prefix, "_", nm, ".csv")))
+  addh <- function(d, h) { d[, horizon := h]; setcolorder(d, c("driver", "level", "horizon")); d }
+  w(rbindlist(lapply(hz, function(h) addh(bind(function(L) L[[paste0("S", h)]]$state), h))), "S_by_state"); w(rbindlist(lapply(hz, function(h) addh(bind(function(L) L[[paste0("S", h)]]$group), h))), "S_by_group")
+  KM <- c(mtw = "meantime_window", mtf = "meantime_full", Hw = "entropy_window", Hf = "entropy_full"); for (key in names(KM)) { nm <- KM[[key]]; w(bind(function(L) L[[key]]$state), paste0(nm, "_by_state")); w(bind(function(L) L[[key]]$group), paste0(nm, "_by_group")) }
+  dest_out <- function(key, nm, hzs = NULL) { f <- function(part) if (is.null(hzs)) bind(function(L) L[[key]][[part]]) else rbindlist(lapply(hzs, function(h) addh(bind(function(L) L[[paste0(key, h)]][[part]]), h)))
+    w(f("trans"), paste0(nm, "_by_transition")); w(f("og_state"), paste0(nm, "_origin_group_to_state")); w(f("o_dg"), paste0(nm, "_origin_to_dest_group")); w(f("og_dg"), paste0(nm, "_origin_group_to_dest_group")); w(f("mt"), paste0(nm, "_by_move_type")) }
+  dest_out("cif", "cif", hz); dest_out("sw", "share_window"); dest_out("sf", "share_full"); invisible(TRUE) }
