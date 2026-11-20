@@ -126,7 +126,7 @@ corner_cls <- function(d, pair = FALSE) { d <- as.data.table(d); f <- as.charact
 # d (6c, Lukas 19 Nov) = time since disturbance at the start of the stay: TSD(t) = d + t, the disturbance terms are on from t = 0 (d = 0: the stay begins with the disturbance). cif = TRUE also returns $cif, a list (one element per exit) of draws x (n_steps + 1): per step, the leavers S(start) x (1 - exp(-dH)) are split across exits in proportion to their share of dH (exact; S + sum of CIF = 1 to machine precision at every step).
 DIST_TERMS <- list(fire = c("fire_f", "gdd_x_fire", "tsd_fire"), pest = c("pest_f", "gdd_x_pest", "tsd_pest"),
                    harv_light = c("harv_light", "gdd_x_harv_light", "tsd_harv_light"), harv_heavy = c("harv_heavy", "gdd_x_harv_heavy", "tsd_harv_heavy"))
-stay_curve <- function(m, o, a = 0, zg = 0, zc = 0, zs = 0, dist = "none", h = 0.1, tmax = 50, rows = NULL, d = 0, cif = FALSE) {
+stay_curve <- function(m, o, a = 0, zg = 0, zc = 0, zs = 0, dist = "none", h = 0.1, tmax = 50, rows = NULL, d = 0, cif = FALSE, gam = 1) {
   nst <- as.integer(round(tmax / h)); TG <- (0:nst) * h; UM <- (TG[-1] + TG[-(nst + 1)]) / 2
   ex <- m$EX[[o]]$lb; nr <- if (is.null(rows)) nrow(m$PAR[[1]]) else length(rows)
   if (!length(ex)) return(list(t = TG, S = matrix(1, nr, nst + 1)))
@@ -135,7 +135,7 @@ stay_curve <- function(m, o, a = 0, zg = 0, zc = 0, zs = 0, dist = "none", h = 0
     eta <- X[, "b0y"] + gcol(X, "z_gdd_3") * zg + gcol(X, "z_cmi_gs") * zc + gcol(X, "z_soil_pc1") * zs
     pw <- outer(X[, "alpha"], a + TG, function(al, tt) tt^al); inc <- pw[, -1, drop = FALSE] - pw[, -(nst + 1), drop = FALSE]
     tm <- DIST_TERMS[[dist]]
-    if (dist != "none" && tm[1] %in% colnames(X)) { eta <- eta + X[, tm[1]] + gcol(X, tm[2]) * zg
+    if (dist != "none" && tm[1] %in% colnames(X)) { eta <- eta + X[, tm[1]] + gam * gcol(X, tm[2]) * zg
       dh <- exp(outer(eta, rep(1, nst)) + outer(gcol(X, tm[3]), f_tsd(d + UM))) * inc } else dh <- exp(eta) * inc
     Hs <- Hs + dh; if (cif) DH[[lb]] <- dh }
   Hc <- t(matrix(apply(Hs, 1, cumsum), ncol = nr)); S <- cbind(1, exp(-Hc))
@@ -320,9 +320,10 @@ write_scn_tables <- function(tg, SCN, out, prefix, hz = c(10, 25, 50), full = TR
 # disturbed_outcomes(m, dist, d, h): dist in fire / pest / harv_light / harv_heavy, d = time since disturbance at the start of the stay (TSD(t) = d + t, terms on from t = 0, time in state starts at 0), GDD / CMI / soil 0.
 # stay_curve's grid (step h, exact Weibull increments, TSD term at the step midpoint); window only (S and CIF at 10/25/50 y from entry; window shares; window entropy):
 # disturbed stands are not integrated beyond 50 y (the log(TSD + 1) term keeps growing outside the observed range). Same list structure as scenario_outcomes ($by, $dest); the full-stay entries are NA.
-disturbed_outcomes <- function(m, dist, d, h = 0.1, rows = NULL, cores = max(1L, min(parallel::detectCores() - 1L, 6L))) {
+# zg (row 8, 20 Nov) = z GDD of the stand (default 0): the GDD main term and the GDD x disturbance term of every exit with a term for the disturbance are on; zg = 0 is the 6c scenario. gam = multiplier of the GDD x disturbance term (1 = fitted; 0 = "gamma = 0 version", plan row 8 item 4).
+disturbed_outcomes <- function(m, dist, d, h = 0.1, rows = NULL, cores = max(1L, min(parallel::detectCores() - 1L, 6L)), zg = 0, gam = 1) {
   nd <- if (is.null(rows)) nrow(m$PAR[[1]]) else length(rows); ix <- round(c(10, 25, 50) / h) + 1L; ent <- function(p) { p <- p[p > 0]; -sum(p * log(p)) }
-  one <- function(o) { cu <- stay_curve(m, o, dist = dist, d = d, h = h, rows = rows, cif = TRUE); list(S = cu$S[, ix, drop = FALSE], C = lapply(cu$cif, function(x) x[, ix, drop = FALSE])) }
+  one <- function(o) { cu <- stay_curve(m, o, zg = zg, dist = dist, d = d, h = h, rows = rows, cif = TRUE, gam = gam); list(S = cu$S[, ix, drop = FALSE], C = lapply(cu$cif, function(x) x[, ix, drop = FALSE])) }
   res <- parallel::mclapply(ORDER, function(o) try(one(o)), mc.cores = cores); bad <- vapply(res, function(y) inherits(y, "try-error"), TRUE); if (any(bad)) stop("disturbed_outcomes failed: ", res[bad][[1]]); names(res) <- ORDER
   mk <- function() matrix(NA_real_, nd, 13, dimnames = list(NULL, ORDER)); ar <- function() array(NA_real_, c(nd, 13, 13), dimnames = list(NULL, ORDER, ORDER))
   by <- list(S10 = mk(), S25 = mk(), S50 = mk(), mfull = mk(), Hwin = mk(), Hfull = mk()); de <- list(cif10 = ar(), cif25 = ar(), cif50 = ar(), wshare = ar(), pfull = ar())

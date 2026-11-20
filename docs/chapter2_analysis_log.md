@@ -853,3 +853,96 @@ Heavy harvest (d = time since disturbance at the start of the stay):
 - Caveat (residual step size): with the exact split the accounting is exact, but survival itself still depends on the step in a few draws (an exit with alpha < 1 and a large disturbance term; S(50) differs by up to 0.005 between 0.1 and 0.01 y in the worst draw; pooled point estimates: 2e-5). The effect tables move by at most the amounts in Checks (S(50) interval limit 0.06 pp, CIF and shares 0.19 pp), small against the effects; the reported 0.1 y tables are used.
 - Caveat (method): window only, so the log(TSD + 1) term is not extrapolated beyond 50 y after the start of the stay; d = 25 and 40 apply the terms from the first day of the stay for stands that may lie outside the observed TSD range of the route (not checked here).
 - Caveat (carried): legacy TSD partly imputed; model predicts 13-16% fewer changes than observed (mostly in disturbed intervals). Class B / C: as in row 1 (harvest rows for class B routes indicate harvest dependence rather than a precise size).
+
+
+### Step 2: one stay / 7. Pace vs direction split of the driver effects   (2026-11-20)
+- Question: Is a driver's effect on a state's exit hazards mostly a change in how fast stands leave (pace) or in where they go (direction)? Each driver scenario of row 6 against the reference stand, at time in state t = 10, 25, 50 y.
+- Old work: absent. No earlier script splits the hazard ratios into pace and direction.
+- Choices (Lukas, plan row 7, decided 20 Nov): h_ij(t) = h_i.(t) x m_ij(t), with h_i. the total exit hazard and m_ij = h_ij / h_i. the destination mix; split on the hazard scale, on logs, so log HR_ij(t) = log(pace_i) + log(direction_ij) exactly; pace_i = h_i.(driver, t) / h_i.(reference, t), one value per state; direction_ij = m_ij(driver, t) / m_ij(reference, t), one per destination; the reference mix m_ij(reference, t) is reported next to each direction factor; S, CIF and destination shares are not split (outcome effects stay in row 6); the 25 scenarios of row 6 (GDD, CMI, soil at -1 and +1 SD; memory a = 10, 25, 40 y with hazards at age a + t against t; fire, pest, light and heavy harvest at d = 0, 10, 25, 40 y with TSD = d + t); groups as row 6 (state, thermal group, shade-tolerance group, group value = median over the group's states per draw), type of move for the direction factor only. Figures (Lukas, 20 Nov): per scenario, pace by state grouped by thermal group (three panels t), direction heatmap (diverging log scale centred at 1, absent transitions blank, cells whose interval includes 1 pale), pace by group, direction by type of move. Pace share (Lukas, 20 Nov): one number per transition and per group to show what dominates, share = |log pace| / (|log pace| + |log direction|) per draw (1 = all pace, 0 = all direction, 0.5 = equal weight); group value = median over the group's transitions per draw; exits whose own hazard ratio is exactly 1 have no share (pace and direction cancel, share 0.5 by construction): shown as – in the heatmaps and left out of the forests and the group medians. Figures: two main forests (per transition, per group) with the three t in one figure and dots showing significance; heatmaps and the pace-only and direction-only overviews in the deeper folder.
+- The change in S (and so the survival effects of row 6) is entirely pace: S depends only on the total exit hazard. Direction changes only which exit is taken (the CIF and shares of row 6).
+- Done: `R/analysis/3_07_pace_direction.R` (stages calc / check / figs, resumable; 2,000 joint draws, seed 20261118, alpha <= 0 redrawn; row 1 of the draws = point estimate). Table helpers `tab_state` / `tab_dest` of `engine.R` reused (effect "ratio"); `engine.R` unchanged. Before editing the plan and this log, both were committed (44a0ffd, 3431640).
+  Outputs: `data-output/final/analysis/3_one_stay/`: `3_07_pace_by_state.csv`, `3_07_pace_by_group.csv` (thermal and shade-tolerance groups), `3_07_direction_by_transition.csv` (reference mix `refmix_*` next to the direction factor `direction_*`), `3_07_direction_origin_group_to_state.csv`, `3_07_direction_by_move_type.csv` (type of move: reference mix and direction factor of the summed mix of the type), `3_07_hr_by_transition.csv` (hazard ratio = pace x direction per transition, for the pace-vs-direction figure; hr_point at the pooled estimate equals Step 1, e.g. GDD +1 SD regen -> jack_pine 0.7056), `3_07_checks.csv`, `3_07_check_step1.csv`; overviews in `3_07_scenarios/` in the form of `3_06_overview_*` (factor printed in each cell, bold when the interval excludes 1, log colour scale centred at 1): `3_07_overview_pace_heatmap_{10,25,50}y` (states x 25 scenarios), `3_07_overview_pace_forest_{10,25,50}y` (thermal and shade-tolerance groups), `3_07_overview_direction_heatmap_{10,25,50}y` (about 90 transitions x 25 scenarios; colour capped at 0.1 and 10, the printed number is exact); `3_07_scenarios/`: 125 PNG and 125 PDF (`3_07_<scenario>_{pace_by_state, pace_by_group, direction_heatmap, direction_by_move_type, pace_vs_direction}`; `pace_vs_direction` shows pace, direction and hazard ratio with their 95% intervals per transition on one log axis). Pace share: `3_07_share_by_transition.csv`, `3_07_share_by_group.csv` (n_defined = transitions with a defined share), `3_07_checks_share.csv`; main figures in `3_one_stay/`: `3_07_share_forest_by_transition` and `3_07_share_forest_by_group` (25 scenarios as columns, t = 10/25/50 y in one figure, dashed line at 0.5, filled dot = 95% interval excludes 0.5); heatmaps in `3_07_scenarios/3_07_share_heatmap_<driver>_<t>y` (18; form of Step 1 `2_06b_hr_heatmap_*`, bold = hazard-ratio interval excludes 1, – = exit not affected). Columns: point (pooled estimate), median over draws, lo and hi (2.5 and 97.5 percentiles).
+- Checks: pace x direction_ij = HR_ij(t) from the parameter formula (GDD/CMI/soil exp(beta z); disturbance exp(term + c log(d + t + 1)); memory ((a + t) / t)^(alpha - 1)) in every draw, exit, scenario and t (75 combinations): largest relative deviation 3.6e-15; sum_j m_ij(reference) x direction_ij = 1: largest deviation 3.3e-16; all values finite. Against Step 1 (pooled point estimates): GDD, CMI, soil PC1 against `2_04_hr_by_transition.csv` (89 / 90 / 90 routes, +1 SD as the file, -1 SD as its inverse) and disturbance against `2_06b_hr_by_transition.csv` at TSD = d + t where the file has that TSD (10, 25, 50 y; fire 14, pest 28, light harvest 69, heavy harvest 68 routes): largest relative deviation 5.1e-15. Exits without a term for the scenario have HR 1 (so pace and direction 1 for states with no affected exit). Pace share: all shares in (0, 1); the point share equals the share recomputed from the pace and direction tables (9.1e-13); 2,166 of 6,750 transition rows have no share (exits not affected). First comparison attempt had a coding slip in the check (not in the results); fixed, rerun.
+- Result: point = pooled estimate; **bold** = 95% interval excludes 1. Pace factor at t = 25 y for the climate and site drivers (all 25 scenarios and the direction factors are in the overview figures; the other t and the groups are in the CSVs):
+
+| State | GDD -1 SD | GDD +1 SD | CMI -1 SD | CMI +1 SD | soil -1 SD | soil +1 SD |
+|---|---|---|---|---|---|---|
+| regen | **0.31** | **4.16** | **0.86** | **1.30** | **1.29** | **0.81** |
+| jack_pine | **1.84** | **0.54** | 1.00 | 1.00 | **0.64** | **1.59** |
+| white_spruce | 0.89 | 1.30 | 1.06 | 1.12 | **1.39** | **0.76** |
+| black_spruce | **0.81** | **3.08** | 1.04 | **1.17** | **1.23** | **0.88** |
+| fir | **0.87** | **1.79** | **1.48** | **0.70** | 1.04 | 0.98 |
+| white_birch | **1.42** | **1.40** | 1.01 | **1.26** | 0.97 | 1.05 |
+| trembling_aspen | 1.22 | **1.24** | 0.87 | **1.22** | 1.16 | 0.91 |
+| other_pioneer | **4.67** | 0.85 | 0.93 | 1.19 | **1.98** | **0.59** |
+| yellow_birch | **2.08** | 1.16 | 1.00 | 1.05 | 1.13 | 0.96 |
+| red_maple | **3.20** | **0.50** | 1.22 | 0.91 | 1.08 | 0.94 |
+| sugar_maple | 1.52 | 1.17 | 1.03 | 1.03 | 1.04 | 0.97 |
+| cedar | **3.02** | 0.55 | 1.05 | 0.97 | **1.35** | **0.77** |
+| other_temperate | **5.01** | **0.54** | 1.15 | 0.92 | 0.90 | **1.15** |
+
+  States (of 13) whose pace interval excludes 1, t = 10 / 25 / 50: GDD -1 SD [9, 10, 9]; GDD +1 SD [9, 8, 7]; CMI -1 SD [2, 2, 2]; CMI +1 SD [5, 5, 4]; soil -1 SD [6, 6, 6]; soil +1 SD [7, 7, 6]; memory a = 10 / 25 / 40 [10, 11, 11] / [11, 11, 11] / [11, 11, 11]; fire d = 0 [2, 2, 2]; pest d = 0 [5, 5, 4]; light harvest d = 0 [9, 4, 4]; heavy harvest d = 0 [13, 13, 9]. Over all scenarios and t, pace factors (point) lie between 0.24 and 8.7; direction factors (point) between 0.014 and 344.
+  Pace share of the effect on the exit hazard, group "all routes" (median over the affected transitions; 1 = all pace, 0 = all direction; **bold** = 95% interval excludes 0.5; the groups and transitions are in the CSVs and forests):
+
+| Scenario | 10 y | 25 y | 50 y |
+|---|---|---|---|
+| GDD -1 SD | **0.42** | **0.43** | **0.44** |
+| GDD +1 SD | **0.40** | **0.40** | **0.43** |
+| CMI -1 SD | **0.27** | **0.26** | **0.28** |
+| CMI +1 SD | **0.31** | **0.31** | **0.33** |
+| soil -1 SD | **0.41** | **0.42** | **0.43** |
+| soil +1 SD | **0.40** | **0.39** | **0.39** |
+| memory a = 10 y | **0.76** | **0.76** | **0.77** |
+| memory a = 25 y | **0.76** | **0.75** | **0.77** |
+| memory a = 40 y | **0.76** | **0.75** | **0.77** |
+| fire d = 0 y | **0.19** | **0.36** | 0.45 |
+| fire d = 10 y | **0.32** | 0.41 | 0.46 |
+| fire d = 25 y | 0.40 | 0.46 | 0.54 |
+| fire d = 40 y | 0.47 | 0.47 | 0.53 |
+| pest d = 0 y | 0.54 | 0.50 | 0.48 |
+| pest d = 10 y | 0.53 | 0.41 | 0.50 |
+| pest d = 25 y | 0.43 | 0.49 | 0.52 |
+| pest d = 40 y | 0.51 | 0.54 | 0.57 |
+| harv light d = 0 y | 0.48 | **0.32** | **0.35** |
+| harv light d = 10 y | **0.37** | **0.34** | **0.37** |
+| harv light d = 25 y | **0.37** | **0.37** | **0.39** |
+| harv light d = 40 y | **0.37** | **0.39** | **0.42** |
+| harv heavy d = 0 y | **0.42** | 0.43 | 0.45 |
+| harv heavy d = 10 y | **0.44** | 0.48 | 0.48 |
+| harv heavy d = 25 y | 0.46 | 0.46 | 0.50 |
+| harv heavy d = 40 y | 0.47 | 0.48 | 0.51 |
+
+  Memory is mostly pace (0.75 to 0.77); CMI (0.26 to 0.33) and light harvest (0.32 to 0.42) are mostly direction; GDD and soil lie at 0.39 to 0.44; fire, pest and heavy harvest are mostly not distinguishable from 0.5.
+- Red flag: none.
+- Caveat (Step 1 table): one heavy-harvest route, other_temperate -> yellow_birch, has a heavy-harvest main term in the model (-3.14 on the log-hazard scale, no TSD term) but is absent from the Step 1 table `2_06b_hr_by_transition.csv` (68 of 69 routes with a term listed); its hazard ratio is therefore constant 0.043 here and in row 6. Cause not checked (omission in the Step 1 table, or a route deliberately dropped there); not resolved here.
+- Caveat (share): the share is undefined for exits the scenario does not affect (2,166 of 6,750 transition rows), so the group values are medians over the affected transitions only; where a scenario affects few exits (fire, pest) the groups rest on few transitions.
+- Caveat (extreme direction factors): factors computed on very small reference shares are large with very wide intervals (largest: regen -> sugar_maple under light harvest, reference share 0.0003, factor up to 344, interval 10 to 10,000); read them with the reference mix next to them.
+- Caveat (range): memory evaluates hazards at ages a + t up to 90 y (record about 55 y) and disturbance scenarios at TSD = d + t up to 90 y; the log(TSD + 1) term is extrapolated beyond the observed range of each route (not checked here).
+- Caveat (carried): legacy TSD partly imputed; model predicts 13-16% fewer changes than observed (mostly in disturbed intervals). Class B / C: as in row 1.
+
+### Step 2: one stay / 8. Interaction on the outcome scale (GDD effect, disturbed vs undisturbed)   (2026-11-20)
+- Question: Does the GDD effect on the one-stay outcomes differ between disturbed and undisturbed stands, and by how much?
+- Old work: absent. 6a gives the GDD effect undisturbed; 6c gives the disturbance effect only at GDD 0 (the GDD x disturbance term is zero there); Step 1 rows 7a / 7b give the interaction on the hazard scale. No script ran a disturbed stand at GDD +-1 SD.
+- Choices (Lukas, plan row 8, decided 20 Nov): all four disturbances at d = 0, 10, 25, 40 y (as 6c), GDD -1 and +1 SD, CMI and soil 0; window outcomes of row 6 (S, CIF, window shares, entropy; pp, nats); each GDD effect against GDD 0 in the same condition; interaction = disturbed GDD effect - undisturbed GDD effect (paired difference per draw, no ratio) = DD = [Dz - D0] - [Uz - U0] = [Dz - Uz] - [D0 - U0] (both readings in the tables); joint effect = Y(GDD g, disturbed) - Y(GDD 0, undisturbed); gamma = 0 version (the GDD x disturbance terms set to 0, same model, no refit) and the part due to gamma, DD - DD0 = Dz - Dg; grouping, figures as row 6; the answer counted as the number of states whose interval excludes 0. GDD -1 SD lies outside the observed GDD range of disturbed stands (Step 1, row 7b): one caveat sentence, no mark.
+- Done: `R/analysis/3_08_gdd_interaction.R` (stages calc / calcU / tabA / tab / refine / write / joint / calcG / tabG / checkG / count / over / figs; 2,000 joint draws, seed 20261118, alpha <= 0 redrawn; row 1 = point estimate); `engine.R`: `disturbed_outcomes` got `zg` (default 0 = the 6c scenario) and `gam` (multiplier of the GDD x disturbance term, default 1). 67 new runs (32 disturbed at the fitted model, 32 disturbed with gamma = 0, 3 undisturbed at GDD -1 / 0 / +1 SD). The undisturbed stands were recomputed on the same 0.1 y grid as the disturbed stands (`disturbed_outcomes` with dist = "none"), not taken from the exact integrals of 6a: a check showed the grid CIF differs from the exact one by up to 4.7e-4 (S is exact), which gave a spurious non-zero DD for exits without a term for the disturbance; on the same grid those exits give exactly 0.
+  Outputs (`data-output/final/analysis/3_one_stay/`): `3_08_overview_heatmap_{S10,S25,S50,H50}` and `3_08_overview_forest_{S10,S25,S50,H50}` (PNG + PDF), `3_08_overview_by_state.csv`, `3_08_overview_by_group.csv`; `3_08_scenarios/`: `3_08_*` tables of DD (columns `ref_` GDD effect undisturbed, `scn_` GDD effect disturbed, `eff_` = DD, `dist0_` disturbance effect at GDD 0 (= 6c), `distz_` disturbance effect at GDD z; each point / median / lo / hi), `3_08_joint_*` (joint effect), `3_08_gamma0_*` (DD with gamma = 0), `3_08_gammapart_*` (Dz - Dg), `3_08_count_excluding_0.csv`, `3_08_checks.csv`, `3_08_checks_gamma0.csv`, `figures/` (8 sets: 4 disturbances x GDD -1 / +1 SD; 33 figures each, PNG + PDF; top = GDD effect undisturbed and disturbed at each d, bottom = their difference).
+- Checks (179 + 85, none failed): S + sum CIF = 1 (2e-16), window shares sum to 1 (8e-15), monotone, entropy bounds in every draw of all 64 disturbed scenarios; exits without a term for the disturbance: DD = 0 exactly; origins without a GDD x disturbance term: gamma = 0 equals the fitted stand exactly; both readings of DD equal per draw (2e-16); table eff = scn - ref = distz - dist0, and DD - DD0 = gamma part, at the point estimate (1e-13); independent integration of S(10/25/50) at the point estimate (variable change, `stats::integrate`) for 13 origins and 32 scenarios, fitted 6.0e-5 and gamma = 0 5.9e-5 against the grid; grid 0.01 y against 0.1 y at the point estimate: S 6e-5, CIF 9e-5, shares 8e-5, entropy 6e-5 nats. `dist0_` equals the 6c tables and `ref_` the 6a tables for S (1e-13); for CIF, shares and entropy they differ by at most 8e-4 pp, 6e-3 pp and 2.5e-6 nats (grid against exact integrals of the undisturbed reference). No origin has a single exit, so the closed-form single-exit check does not apply; the independent integration covers the GDD terms.
+- Result: DD at S(50) by scenario (pp; range over d = 0 to 40; regen and group median; the group median is about 0 for fire and pest because most states have no term for them). Count = states (of 13) whose interval excludes 0 (S50, range over d); the other outcomes and horizons are in `3_08_count_excluding_0.csv` and the overview figures:
+
+| Scenario | DD, all 13 states | DD, regen | DD0 (gamma = 0), regen | gamma part, regen | States excluding 0: fitted | gamma = 0 | joint effect: states excluding 0 |
+|---|---|---|---|---|---|---|---|
+| fire, GDD -1 SD | 0 | -8 to -6 | -8 to -7 | -0 to 1 | 0-1 | 1 | 7-9 |
+| fire, GDD +1 SD | 0 | -1 to 6 | -1 to 6 | 0 | 0-2 | 1-2 | 7 |
+| pest, GDD -1 SD | 0 | -27 to -20 | -16 to -8 | -12 to -10 | 2 | 1-2 | 6-7 |
+| pest, GDD +1 SD | 0 | 20 to 22 | 20 to 22 | 0 | 1-2 | 2-3 | 8-9 |
+| light harvest, GDD -1 SD | 4 to 6 | -39 to -38 | -28 to -17 | -20 to -10 | 4-5 | 4-6 | 6-7 |
+| light harvest, GDD +1 SD | 0 to 3 | 22 to 23 | 21 to 23 | 0 | 2-3 | 1-4 | 4-6 |
+| heavy harvest, GDD -1 SD | 10 to 11 | -36 to -30 | -18 to -7 | -23 to -17 | 6-7 | 5-7 | 11-13 |
+| heavy harvest, GDD +1 SD | 2 to 4 | 17 to 22 | 17 to 22 | 0 to 1 | 3-4 | 3-5 | 8-10 |
+
+  The interval over all 13 states excludes 0 only for heavy harvest at GDD -1 SD (S50, all four d). The interaction is concentrated in regen (interval excludes 0 in 26 of 32 scenarios at S50), fir (17), other_temperate (10) and red_maple (8); never for jack_pine, white_spruce, yellow_birch. For regen at GDD +1 SD the interaction is the same with gamma = 0 (gamma part 0): it comes from the non-linearity of S in the hazards, not from the GDD x disturbance coefficients; at GDD -1 SD, gamma accounts for between a quarter and two thirds of it (pest, harvest) and for none of it under fire. The gamma part excludes 0 in 0-4 states per scenario (most for light harvest at +1 SD: 4). The joint effect (disturbance and GDD together, against the undisturbed stand at GDD 0) excludes 0 in 4-13 states. The large regen differences under harvest agree in direction with Step 1 row 7a (regen exits have the lowest GDD x disturbance ratios, 0.41 light, 0.39 heavy). Entropy: differences small (largest state 0.8 nats, all-states median 0 to 0.2).
+- Red flag: none.
+- Caveat (what DD is): DD is the difference of the two GDD effects in the fitted model; it contains the GDD x disturbance coefficients and the effect of the disturbance on the baseline hazards and the non-linearity of S and CIF together. The gamma = 0 version separates the part due to gamma inside the same model (flag and TSD terms not re-estimated); it is not a test that the interaction is needed.
+- Caveat (range): GDD -1 SD lies outside the observed GDD range of the disturbed stands in most routes (Step 1, row 7b: light harvest 68 of 68 routes, heavy harvest 40 of 67), and TSD = d + t reaches 90 y, beyond the record; results are properties of the fitted process.
+- Caveat (numerics): the undisturbed stands here are on the 0.1 y grid, so the undisturbed GDD effect differs from the 6a tables by at most 6e-3 pp (shares); S is exact.
+- Caveat (carried): legacy TSD partly imputed; model predicts 13-16% fewer changes than observed (mostly in disturbed intervals). Class B / C: as in row 1.
