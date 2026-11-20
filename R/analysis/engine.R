@@ -175,19 +175,97 @@ share_one <- function(a, r, hor = SHARE_HOR, s_tol = SHARE_S_TOL, max_doublings 
     if (j >= length(hor) + max_doublings) stop(sprintf("share_one: S(T) = %.3g still above %.0e after %d doublings (alpha %s)", ST, s_tol, max_doublings, paste(round(a, 3), collapse = " ")))
     if (j == length(edges) - 1L) edges <- c(edges, 2 * hi)
     j <- j + 1L }
-  list(p = cum, cif = cif, T = hi, S_T = ST) }
+  list(p = cum, cif = cif, T = hi, S_T = ST, S_hor = exp(-vapply(hor, function(h) sum(r * h^a), 0))) }
 # alphas (A) and rates (R) of the origin's exits for the parameter rows `rows` of load_model() (draws x exits)
 pars_of <- function(m, o, rows) { X <- lapply(m$EX[[o]]$lb, function(lb) m$PAR[[lb]][rows, , drop = FALSE])
   list(A = do.call(cbind, lapply(X, function(x) x[, "alpha"])), R = do.call(cbind, lapply(X, function(x) exp(x[, "b0y"])))) }
 # all 13 origins, all parameter rows (row 1 = point estimate), in tasks origin x chunk of rows (parallel). Returns lists named by origin: P (draws x exits), CIF (draws x exits x horizons), T, S_T (per draw).
-share_draws <- function(m, chunk = 250L, cores = max(1L, min(parallel::detectCores() - 1L, 6L))) {
+share_draws <- function(m, chunk = 250L, cores = max(1L, min(parallel::detectCores() - 1L, 6L)), cache = getOption("share_cache"), budget = getOption("share_budget", Inf)) {
   nd <- nrow(m$PAR[[1]]); ch <- split(seq_len(nd), ceiling(seq_len(nd) / chunk)); TK <- data.table::CJ(o = ORDER, c = seq_along(ch), sorted = FALSE)
-  R1 <- parallel::mclapply(seq_len(nrow(TK)), function(i) try({ rows <- ch[[TK$c[i]]]; pr <- pars_of(m, TK$o[i], rows); res <- lapply(seq_along(rows), function(k) share_one(pr$A[k, ], pr$R[k, ]))
-    list(p = do.call(rbind, lapply(res, `[[`, "p")), cif = aperm(simplify2array(lapply(res, `[[`, "cif")), c(3, 1, 2)), T = vapply(res, `[[`, 0, "T"), S_T = vapply(res, `[[`, 0, "S_T")) }, silent = TRUE),
-    mc.cores = cores, mc.preschedule = FALSE)
+  task <- function(i) try({ rows <- ch[[TK$c[i]]]; pr <- pars_of(m, TK$o[i], rows); res <- lapply(seq_along(rows), function(k) share_one(pr$A[k, ], pr$R[k, ]))
+    list(p = do.call(rbind, lapply(res, `[[`, "p")), cif = aperm(simplify2array(lapply(res, `[[`, "cif")), c(3, 1, 2)), T = vapply(res, `[[`, 0, "T"), S_T = vapply(res, `[[`, 0, "S_T"), s_hor = do.call(rbind, lapply(res, `[[`, "S_hor"))) }, silent = TRUE)
+  # cache (optional): one .rds per (origin, chunk) task in `cache`; stops after `budget` seconds and returns NULL while tasks are pending (call again to resume). Without cache: all tasks in one parallel run (as before).
+  if (is.null(cache)) R1 <- parallel::mclapply(seq_len(nrow(TK)), task, mc.cores = cores, mc.preschedule = FALSE) else {
+    dir.create(cache, recursive = TRUE, showWarnings = FALSE); fl <- file.path(cache, sprintf("%s_%02d.rds", TK$o, TK$c)); t0 <- Sys.time()
+    repeat { todo <- which(!file.exists(fl)); if (!length(todo)) break; if (as.numeric(difftime(Sys.time(), t0, units = "secs")) > budget) return(NULL)
+      bt <- head(todo, cores); rr <- parallel::mclapply(bt, task, mc.cores = cores, mc.preschedule = FALSE)
+      for (k in seq_along(bt)) { if (inherits(rr[[k]], "try-error") || !is.list(rr[[k]])) stop("share_draws: task failed (", TK$o[bt[k]], "): ", rr[[k]]); saveRDS(rr[[k]], paste0(fl[bt[k]], ".tmp")); file.rename(paste0(fl[bt[k]], ".tmp"), fl[bt[k]]) } }
+    R1 <- lapply(fl, readRDS) }
   bad <- vapply(R1, function(x) inherits(x, "try-error") || !is.list(x), TRUE); if (any(bad)) stop("share_draws: integration failed for: ", paste(unique(TK$o[bad]), collapse = ", "), "\n", R1[bad][[1]])
-  P <- CIF <- TT <- ST <- list()
-  for (o in ORDER) { z <- R1[which(TK$o == o)]; P[[o]] <- do.call(rbind, lapply(z, `[[`, "p")); TT[[o]] <- unlist(lapply(z, `[[`, "T")); ST[[o]] <- unlist(lapply(z, `[[`, "S_T"))
+  P <- CIF <- TT <- ST <- SHR <- list()
+  for (o in ORDER) { z <- R1[which(TK$o == o)]; P[[o]] <- do.call(rbind, lapply(z, `[[`, "p")); TT[[o]] <- unlist(lapply(z, `[[`, "T")); ST[[o]] <- unlist(lapply(z, `[[`, "S_T")); SHR[[o]] <- do.call(rbind, lapply(z, `[[`, "s_hor"))
     K <- dim(z[[1]]$cif)[2]; CIF[[o]] <- array(NA_real_, c(nd, K, length(SHARE_HOR))); r0 <- 0L
     for (x in z) { n <- dim(x$cif)[1]; CIF[[o]][r0 + seq_len(n), , ] <- x$cif; r0 <- r0 + n }; stopifnot(!anyNA(CIF[[o]]), nrow(P[[o]]) == nd) }
-  list(P = P, CIF = CIF, T = TT, S_T = ST) }
+  list(P = P, CIF = CIF, T = TT, S_T = ST, S_hor = SHR) }   # S_hor: draws x horizons, S(10), S(25), S(50) (closed form)
+
+# ==== Step 2, row 6 (drivers): scenario stands with constant covariates, outcomes, paired-difference tables (Lukas, 19 Nov) =======================================================================
+# scenario_model: the model object with the climate / site terms of a scenario added to b0y (GDD, CMI, soil PC1 at z = zg, zc, zs; an exit without a term for a covariate keeps its rate). All
+#   functions that read m$PAR[[lb]][, "b0y"] (share_draws, mean_time_draws, mean_time_window) then run unchanged on the scenario.
+scenario_model <- function(m, zg = 0, zc = 0, zs = 0) {
+  for (lb in m$modelled) { X <- m$PAR[[lb]]; X[, "b0y"] <- X[, "b0y"] + gcol(X, "z_gdd_3") * zg + gcol(X, "z_cmi_gs") * zc + gcol(X, "z_soil_pc1") * zs; m$PAR[[lb]] <- X }
+  m }
+# mean time within the first `hor` years, integral_0^hor S(t) dt (S exact for constant covariates), stats::integrate() on [0,10], [10,25], [25,50] (hor = 50); one value per parameter row.
+mean_time_window <- function(m, o, hor = 50, rows = NULL, pieces = c(0, 10, 25, 50)) {
+  ex <- m$EX[[o]]$lb; X <- lapply(ex, function(lb) { x <- m$PAR[[lb]]; if (is.null(rows)) x else x[rows, , drop = FALSE] })
+  A <- do.call(cbind, lapply(X, function(x) x[, "alpha"])); R <- do.call(cbind, lapply(X, function(x) exp(x[, "b0y"]))); pc <- pieces[pieces <= hor]; stopifnot(tail(pc, 1) == hor)
+  vapply(seq_len(nrow(A)), function(i) { a <- A[i, ]; r <- R[i, ]; f <- function(t) as.vector(exp(-(outer(t, a, "^") %*% r)))
+    sum(vapply(seq_len(length(pc) - 1L), function(j) stats::integrate(f, pc[j], pc[j + 1L], rel.tol = 1e-10, abs.tol = 1e-12, subdivisions = 500L)$value, 0)) }, 0) }
+# all outcomes of one scenario from entry. by: matrices draws x 13 (S10, S25, S50, m50 = mean time within 50 y, mfull = full-stay mean time, Hwin = entropy of the window shares, Hfull = entropy of p);
+#   dest: arrays draws x 13 x 13 (origin, destination; NA = no such transition): cif10, cif25, cif50, wshare = CIF(50) / (1 - S(50)), pfull = p_ij (row 4).
+scenario_outcomes <- function(m, cores = max(1L, min(parallel::detectCores() - 1L, 6L))) {
+  nd <- nrow(m$PAR[[1]]); SH <- share_draws(m, cores = cores); ent <- function(p) { p <- p[p > 0]; -sum(p * log(p)) }
+  mk <- function() matrix(NA_real_, nd, 13, dimnames = list(NULL, ORDER)); ar <- function() array(NA_real_, c(nd, 13, 13), dimnames = list(NULL, ORDER, ORDER))
+  by <- list(S10 = mk(), S25 = mk(), S50 = mk(), m50 = mk(), mfull = mk(), Hwin = mk(), Hfull = mk()); de <- list(cif10 = ar(), cif25 = ar(), cif50 = ar(), wshare = ar(), pfull = ar())
+  ok <- function(x, what) { bad <- vapply(x, function(y) inherits(y, "try-error"), TRUE); if (any(bad)) stop(what, " failed: ", x[bad][[1]]); x }
+  m50 <- ok(parallel::mclapply(ORDER, function(o) try(mean_time_window(m, o)), mc.cores = cores), "mean_time_window"); mf <- ok(parallel::mclapply(ORDER, function(o) try(mean_time_draws(m, o)), mc.cores = cores), "mean_time_draws")
+  names(m50) <- ORDER; names(mf) <- ORDER
+  for (o in ORDER) { to <- m$EX[[o]]$to; Sh <- SH$S_hor[[o]]; by$S10[, o] <- Sh[, 1]; by$S25[, o] <- Sh[, 2]; by$S50[, o] <- Sh[, 3]; by$m50[, o] <- m50[[o]]; by$mfull[, o] <- mf[[o]]$m
+    W <- SH$CIF[[o]][, , 3] / (1 - Sh[, 3]); if (!is.matrix(W)) W <- matrix(W, nrow = nd); by$Hwin[, o] <- apply(W, 1, ent); by$Hfull[, o] <- apply(SH$P[[o]], 1, ent)
+    for (k in seq_along(to)) { de$cif10[, o, to[k]] <- SH$CIF[[o]][, k, 1]; de$cif25[, o, to[k]] <- SH$CIF[[o]][, k, 2]; de$cif50[, o, to[k]] <- SH$CIF[[o]][, k, 3]; de$wshare[, o, to[k]] <- W[, k]; de$pfull[, o, to[k]] <- SH$P[[o]][, k] } }
+  list(by = by, dest = de, T = SH$T, S_T = SH$S_T, relchg = lapply(mf, `[[`, "relchg"), P = SH$P, CIF = SH$CIF, S_hor = SH$S_hor) }
+
+# ---- paired-difference tables (row 6) --------------------------------------------------------------------------------------------------------------------------------------------------
+# Per unit (state, group, route): reference value, scenario value and paired effect, each as point (pooled estimates = row 1 of the draws), median over draws and 2.5 / 97.5 percentiles.
+# Effects per draw (Lukas, 19 Nov): "pp" = 100 (scenario - reference) (probabilities, shares), "nats" = scenario - reference (entropy), "ratio" = scenario / reference (mean time).
+# A group's value and effect = median over the group's states of each state's per-draw value / effect (not the effect of group medians); destination groups: an origin's values added up per draw first.
+EFF <- list(pp = function(s, r) 100 * (s - r), nats = function(s, r) s - r, ratio = function(s, r) s / r); Q_NAMES <- c("point", "median", "lo", "hi")
+q4 <- function(x) { v <- c(x[1], median(x[-1]), unname(quantile(x[-1], 0.025)), unname(quantile(x[-1], 0.975))); names(v) <- Q_NAMES; v }
+cols3 <- function(r, s, e) as.list(c(setNames(q4(r), paste0("ref_", Q_NAMES)), setNames(q4(s), paste0("scn_", Q_NAMES)), setNames(q4(e), paste0("eff_", Q_NAMES))))
+GORD6 <- c("all 13 states", "regen", "boreal", "pioneer", "temperate", "intolerant", "intermediate", "tolerant"); GKIND <- c("all states", "thermal group", "shade tolerance")
+group_defs <- function() { stopifnot(exists("GRP"), exists("TOL_GROUP"))   # source R/00_groups.R first
+  rbindlist(list(data.table(grouping = "all states", group = "all 13 states", origin = ORDER), data.table(grouping = "thermal group", group = unname(GRP[ORDER]), origin = ORDER),
+                 data.table(grouping = "shade tolerance", group = unname(TOL_GROUP[ORDER]), origin = ORDER)[!is.na(group)])) }
+dmed <- function(M, idx) if (length(idx) == 1L) M[, idx] else apply(M[, idx, drop = FALSE], 1, median)
+# by-state quantity: Mr, Ms = matrices draws x 13 (reference, scenario); kind = "pp" / "nats" / "ratio". Returns list(state, group).
+tab_state <- function(Mr, Ms, kind) { E <- EFF[[kind]](Ms, Mr); gdef <- group_defs()
+  st <- rbindlist(lapply(ORDER, function(o) as.data.table(c(list(origin = o, thermal = GRP[[o]], tolerance = TOL_GROUP[[o]]), cols3(Mr[, o], Ms[, o], E[, o])))))
+  gs <- rbindlist(lapply(split(gdef, by = c("grouping", "group"), drop = TRUE), function(g) as.data.table(c(list(grouping = g$grouping[1], group = g$group[1], n_states = nrow(g)), cols3(dmed(Mr, g$origin), dmed(Ms, g$origin), dmed(E, g$origin))))))
+  list(state = st, group = gs[order(match(grouping, GKIND), match(group, GORD6))]) }
+# destination quantity: Ar, As = arrays draws x 13 x 13 (NA = no such transition). Returns list(trans, og_state, o_dg, og_dg, mt) as rows 3-4: per route; origin group -> destination state (median over the group's
+#   origin states that have the transition, n_origins); origin -> destination group (thermal, shade tolerance; added up per draw); origin group -> destination group; type of move per origin.
+tab_dest <- function(Ar, As, kind = "pp") { E <- EFF[[kind]](As, Ar); gdef <- group_defs(); SP <- split(gdef, by = c("grouping", "group"), drop = TRUE)
+  tr <- rbindlist(lapply(ORDER, function(o) rbindlist(lapply(ORDER, function(d) if (is.na(Ar[1, o, d])) NULL else as.data.table(c(list(origin = o, dest = d), cols3(Ar[, o, d], As[, o, d], E[, o, d])))))))
+  ogs <- rbindlist(lapply(SP, function(g) rbindlist(lapply(ORDER, function(d) { has <- g$origin[!is.na(Ar[1, g$origin, d])]; if (!length(has)) return(NULL)
+    f <- function(X) if (length(has) == 1L) X[, has, d] else apply(X[, has, d, drop = FALSE], 1, median)
+    as.data.table(c(list(grouping = g$grouping[1], group = g$group[1], n_group = nrow(g), dest = d, n_origins = length(has)), cols3(f(Ar), f(As), f(E)))) }))))
+  ogs <- ogs[order(match(grouping, GKIND), match(group, GORD6), match(dest, ORDER))]
+  DG <- rbindlist(list(data.table(dgrouping = "thermal group", dgroup = unname(GRP[ORDER]), dest = ORDER), data.table(dgrouping = "shade tolerance", dgroup = unname(TOL_GROUP[ORDER]), dest = ORDER)[!is.na(dgroup)]))
+  DG[, key := paste(dgrouping, dgroup, sep = ": ")]; DGK <- unique(DG[, .(dgrouping, dgroup, key)]); nq <- nrow(DGK)
+  dgsum <- function(X) { A <- array(NA_real_, c(dim(X)[1], 13, nq), dimnames = list(NULL, ORDER, DGK$key)); for (o in ORDER) for (q in seq_len(nq)) { ds <- DG[key == DGK$key[q], dest]; ds <- ds[!is.na(X[1, o, ds])]
+      if (length(ds)) A[, o, q] <- rowSums(X[, o, ds, drop = FALSE]) }; A }
+  Dr <- dgsum(Ar); Ds <- dgsum(As); ED <- EFF[[kind]](Ds, Dr)
+  odg <- rbindlist(lapply(ORDER, function(o) rbindlist(lapply(seq_len(nq), function(q) { if (is.na(Dr[1, o, q])) return(NULL)
+    as.data.table(c(list(origin = o, dgrouping = DGK$dgrouping[q], dgroup = DGK$dgroup[q], n_dest_in_group = sum(!is.na(Ar[1, o, DG[key == DGK$key[q], dest]]))), cols3(Dr[, o, q], Ds[, o, q], ED[, o, q]))) }))))
+  odg <- odg[order(match(dgrouping, GKIND[2:3]), match(dgroup, GORD6), match(origin, ORDER))]
+  ogdg <- rbindlist(lapply(SP, function(g) rbindlist(lapply(seq_len(nq), function(q) {
+    if (g$grouping[1] != "all states" && g$grouping[1] != DGK$dgrouping[q]) return(NULL); has <- g$origin[!is.na(Dr[1, g$origin, q])]; if (!length(has)) return(NULL)
+    f <- function(X) if (length(has) == 1L) X[, has, q] else apply(X[, has, q, drop = FALSE], 1, median)
+    as.data.table(c(list(grouping = g$grouping[1], group = g$group[1], n_group = nrow(g), dgrouping = DGK$dgrouping[q], dgroup = DGK$dgroup[q], n_origins = length(has)), cols3(f(Dr), f(Ds), f(ED)))) }))))
+  ogdg <- ogdg[order(match(grouping, GKIND), match(group, GORD6), match(dgrouping, GKIND[2:3]), match(dgroup, GORD6))]
+  MT <- c("into regen", "out of regen", "between states"); tyof <- function(o, d) if (o == "regen") "out of regen" else if (d == "regen") "into regen" else "between states"
+  msum <- function(X) { A <- array(NA_real_, c(dim(X)[1], 13, 3), dimnames = list(NULL, ORDER, MT)); for (o in ORDER) for (ty in MT) { ds <- ORDER[!is.na(X[1, o, ]) & vapply(ORDER, function(d) tyof(o, d) == ty, TRUE)]
+      if (length(ds)) A[, o, ty] <- rowSums(X[, o, ds, drop = FALSE]) }; A }
+  Mr <- msum(Ar); Ms <- msum(As); EM <- EFF[[kind]](Ms, Mr)
+  mt <- rbindlist(lapply(ORDER, function(o) rbindlist(lapply(MT, function(ty) { if (is.na(Mr[1, o, ty])) return(NULL)
+    as.data.table(c(list(origin = o, type = ty, n_transitions = sum(!is.na(Ar[1, o, ]) & vapply(ORDER, function(d) tyof(o, d) == ty, TRUE))), cols3(Mr[, o, ty], Ms[, o, ty], EM[, o, ty]))) }))))
+  list(trans = tr, og_state = ogs, o_dg = odg, og_dg = ogdg, mt = mt) }
