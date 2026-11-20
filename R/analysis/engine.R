@@ -156,3 +156,38 @@ mean_time_draws <- function(m, o, rows = NULL, T0 = 50, s_tol = 1e-8, max_pieces
       lo <- hi; hi <- 2 * hi }
     extra <- ig(hi, 2 * hi); out[i] <- tot; Tm[i] <- hi; rc[i] <- extra / tot }
   list(m = out, T = Tm, relchg = rc) }
+
+# ---- destination shares p_ij = CIF_ij(Inf) of one stay (Step 2, rows 3_04 and 3_05; Lukas, 19 Nov) --------------------------------------------------------------------------------
+# From entry, reference stand (z = 0, undisturbed), all exits of the origin competing. p_ij = integral_0^Inf S_i(u) h_ij(u) du, by stats::integrate() per exit in w = u^alpha_k (exact change of
+# variable, dH_k = r_k dw: removes the singularity at u = 0 for alpha < 1, as row 3_03), over the pieces [0,10], [10,25], [25,50] (the horizons of row 3_03) and then [50,100], [100,200], ... (doubling,
+# as row 3_02) until S(T) < s_tol; T is set in t and mapped to w = T^alpha_k. Stopping at T changes p_ij by at most S(T) < 1e-8; no renormalisation. CIF at the horizons comes out of the same run.
+SHARE_HOR <- c(10, 25, 50); SHARE_S_TOL <- 1e-8; SHARE_MAX_DOUBLINGS <- 80L
+# one draw: a = alphas, r = exp(b0y) of the origin's exits. Returns p (per exit), cif (exits x horizons), T (upper limit, years), S_T.
+share_one <- function(a, r, hor = SHARE_HOR, s_tol = SHARE_S_TOL, max_doublings = SHARE_MAX_DOUBLINGS) {
+  K <- length(a); edges <- c(0, hor); cum <- numeric(K); cif <- matrix(0, K, length(hor)); j <- 1L
+  fk <- lapply(seq_len(K), function(k) { ex <- a / a[k]; rk <- r[k]; function(w) rk * exp(-as.vector(outer(w, ex, "^") %*% r)) })   # integrand in w = u^alpha_k
+  repeat {
+    lo <- edges[j]; hi <- edges[j + 1L]
+    for (k in seq_len(K)) cum[k] <- cum[k] + stats::integrate(fk[[k]], lo^a[k], hi^a[k], rel.tol = 1e-10, abs.tol = 1e-14, subdivisions = 500L)$value
+    if (j <= length(hor)) cif[, j] <- cum
+    ST <- exp(-sum(r * hi^a))
+    if (j >= length(hor) && ST < s_tol) break
+    if (j >= length(hor) + max_doublings) stop(sprintf("share_one: S(T) = %.3g still above %.0e after %d doublings (alpha %s)", ST, s_tol, max_doublings, paste(round(a, 3), collapse = " ")))
+    if (j == length(edges) - 1L) edges <- c(edges, 2 * hi)
+    j <- j + 1L }
+  list(p = cum, cif = cif, T = hi, S_T = ST) }
+# alphas (A) and rates (R) of the origin's exits for the parameter rows `rows` of load_model() (draws x exits)
+pars_of <- function(m, o, rows) { X <- lapply(m$EX[[o]]$lb, function(lb) m$PAR[[lb]][rows, , drop = FALSE])
+  list(A = do.call(cbind, lapply(X, function(x) x[, "alpha"])), R = do.call(cbind, lapply(X, function(x) exp(x[, "b0y"])))) }
+# all 13 origins, all parameter rows (row 1 = point estimate), in tasks origin x chunk of rows (parallel). Returns lists named by origin: P (draws x exits), CIF (draws x exits x horizons), T, S_T (per draw).
+share_draws <- function(m, chunk = 250L, cores = max(1L, min(parallel::detectCores() - 1L, 6L))) {
+  nd <- nrow(m$PAR[[1]]); ch <- split(seq_len(nd), ceiling(seq_len(nd) / chunk)); TK <- data.table::CJ(o = ORDER, c = seq_along(ch), sorted = FALSE)
+  R1 <- parallel::mclapply(seq_len(nrow(TK)), function(i) try({ rows <- ch[[TK$c[i]]]; pr <- pars_of(m, TK$o[i], rows); res <- lapply(seq_along(rows), function(k) share_one(pr$A[k, ], pr$R[k, ]))
+    list(p = do.call(rbind, lapply(res, `[[`, "p")), cif = aperm(simplify2array(lapply(res, `[[`, "cif")), c(3, 1, 2)), T = vapply(res, `[[`, 0, "T"), S_T = vapply(res, `[[`, 0, "S_T")) }, silent = TRUE),
+    mc.cores = cores, mc.preschedule = FALSE)
+  bad <- vapply(R1, function(x) inherits(x, "try-error") || !is.list(x), TRUE); if (any(bad)) stop("share_draws: integration failed for: ", paste(unique(TK$o[bad]), collapse = ", "), "\n", R1[bad][[1]])
+  P <- CIF <- TT <- ST <- list()
+  for (o in ORDER) { z <- R1[which(TK$o == o)]; P[[o]] <- do.call(rbind, lapply(z, `[[`, "p")); TT[[o]] <- unlist(lapply(z, `[[`, "T")); ST[[o]] <- unlist(lapply(z, `[[`, "S_T"))
+    K <- dim(z[[1]]$cif)[2]; CIF[[o]] <- array(NA_real_, c(nd, K, length(SHARE_HOR))); r0 <- 0L
+    for (x in z) { n <- dim(x$cif)[1]; CIF[[o]][r0 + seq_len(n), , ] <- x$cif; r0 <- r0 + n }; stopifnot(!anyNA(CIF[[o]]), nrow(P[[o]]) == nd) }
+  list(P = P, CIF = CIF, T = TT, S_T = ST) }
