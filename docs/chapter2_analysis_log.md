@@ -426,23 +426,24 @@ One entry per plan row, appended in order. Written by the agent working on the r
 
 | State | Exits kept | S(10) | S(25) | S(50) | S(50) 95% |
 |---|---|---|---|---|---|
-| regen | 12 | 0.93 | 0.68 | 0.24 | 0.18-0.30 |
-| jack_pine | 2 | 0.96 | 0.81 | 0.53 | 0.36-0.66 |
+| regen | 12 | 0.93 | 0.68 | 0.24 | 0.18-0.29 |
+| jack_pine | 2 | 0.96 | 0.81 | 0.52 | 0.36-0.65 |
 | white_spruce | 5 | 0.90 | 0.70 | 0.40 | 0.28-0.49 |
 | black_spruce | 4 | 0.97 | 0.91 | 0.81 | 0.77-0.84 |
 | fir | 10 | 0.94 | 0.76 | 0.43 | 0.38-0.47 |
-| white_birch | 10 | 0.91 | 0.72 | 0.42 | 0.36-0.47 |
+| white_birch | 10 | 0.91 | 0.71 | 0.42 | 0.36-0.47 |
 | trembling_aspen | 9 | 0.94 | 0.78 | 0.49 | 0.41-0.54 |
 | other_pioneer | 6 | 0.93 | 0.79 | 0.54 | 0.33-0.63 |
 | yellow_birch | 7 | 0.92 | 0.79 | 0.59 | 0.46-0.66 |
 | red_maple | 6 | 0.91 | 0.71 | 0.43 | 0.26-0.53 |
-| sugar_maple | 5 | 0.97 | 0.91 | 0.83 | 0.70-0.88 |
+| sugar_maple | 5 | 0.96 | 0.91 | 0.83 | 0.70-0.88 |
 | cedar | 4 | 0.92 | 0.79 | 0.61 | 0.41-0.74 |
 | other_temperate | 10 | 0.89 | 0.69 | 0.40 | 0.27-0.46 |
 
-  Groups (median of the group's states; S(10) / S(25) / S(50), 95% interval of S(50)): all 13 states 0.93 / 0.78 / 0.49 (0.42-0.52); regen 0.93 / 0.68 / 0.24 (0.18-0.30); boreal 0.95 / 0.79 / 0.48 (0.40-0.55); pioneer 0.93 / 0.78 / 0.49 (0.39-0.53); temperate 0.92 / 0.79 / 0.59 (0.43-0.64); intolerant 0.94 / 0.79 / 0.51 (0.41-0.54); tolerant 0.95 / 0.84 / 0.62 (0.56-0.65); intermediate 0.92 / 0.79 / 0.59 (0.43-0.64). Group intervals describe the fitted states; they are not tests of group differences (brief section 5). Regen is the least persistent state (S(50) 0.24); black spruce and sugar maple are the most persistent (0.81, 0.83); intervals are widest for jack pine, other pioneer, cedar and red maple.
+  Groups (median of the group's states; S(10) / S(25) / S(50), 95% interval of S(50)): all 13 states 0.93 / 0.78 / 0.49 (0.42-0.52); regen 0.93 / 0.68 / 0.24 (0.18-0.29); boreal 0.95 / 0.79 / 0.48 (0.40-0.55); pioneer 0.93 / 0.78 / 0.49 (0.39-0.53); temperate 0.92 / 0.79 / 0.59 (0.43-0.64); intolerant 0.94 / 0.79 / 0.51 (0.41-0.54); tolerant 0.95 / 0.84 / 0.62 (0.56-0.65); intermediate 0.92 / 0.79 / 0.59 (0.43-0.64). Group intervals describe the fitted states; they are not tests of group differences (brief section 5). Regen is the least persistent state (S(50) 0.24); black spruce and sugar maple are the most persistent (0.81, 0.83); intervals are widest for jack pine, other pioneer, cedar and red maple.
 - Red flag: none.
 - Caveat (class, sentence from brief section 5): Undisturbed scenarios partly rest on transitions that practically only occur after harvest (Step 1, class B), so undisturbed results are less certain for states with many such exits, mainly regen and several temperate states.
+- Caveat (draws, all Step 2 rows): the 2,000 joint draws use the covariance W from `pooled_final_final_cov.rds` (from 1,000 posterior samples per fit; the only source of parameter correlations), while `pooled_final_final.csv` (W_bar) uses INLA marginal variances. Per fit, the ratio of sampled to INLA SD has median 1.00 and 95% within 0.96-1.05 (`cov_check_final.csv`); interval widths differ by a few percent at most.
 - Caveat (finding, Model assumptions): the model predicts 13-16% fewer changes than observed (1.22 in disturbed intervals, 1.02 undisturbed), so persistence is likely overstated.
 - Caveat (finding, Model assumptions / brief section 5): instantaneous moves into regen at a heavy disturbance are under-predicted and returns to the previous state occur about twice as often as predicted. S counts the first exit only: a stand that leaves and returns counts as having left (returns are Step 3).
 
@@ -915,7 +916,7 @@ Heavy harvest (d = time since disturbance at the start of the stay):
   Memory is mostly pace in regen, boreal and pioneer (0.82 to 0.87), temperate 0.57; CMI is mostly direction (0.13 to 0.48); GDD differs by group (regen 0.77 to 0.80, temperate 0.38 to 0.62). Fire, pest and heavy harvest: most group intervals include 0.5; exceptions are regen under fire at d = 0 and 10 (0.24, 0.09), under pest (0.60) and under heavy harvest at d = 25 and 40 (0.68, 0.72), and boreal under pest at d = 10 and 25 (0.19, 0.36). Light harvest is mostly direction for boreal and tolerant stands. States whose own share interval excludes 0.5 (t = 10 / 25 / 50): GDD -1 SD 8 / 8 / 6, GDD +1 SD 5 / 6 / 5, CMI -1 SD 5 / 5 / 4, CMI +1 SD 4 / 4 / 3, soil 2 to 3 of 13, memory 6 / 7 / 7; fire d = 0 3 / 3 / 1 of 6 states with an affected exit, pest d = 10 4 / 6 / 4 of 9; the other scenarios are in the CSV.
 
 - Red flag: none.
-- Caveat (Step 1 table): one heavy-harvest route, other_temperate -> yellow_birch, has a heavy-harvest main term in the model (-3.14 on the log-hazard scale, no TSD term) but is absent from the Step 1 table `2_06b_hr_by_transition.csv` (68 of 69 routes with a term listed); its hazard ratio is therefore constant 0.043 here and in row 6. Cause not checked (omission in the Step 1 table, or a route deliberately dropped there); not resolved here.
+- Caveat (Step 1 table): one heavy-harvest route, other_temperate -> yellow_birch, has a heavy-harvest main term in the model (-3.14 on the log-hazard scale) and no TSD term but is absent from the Step 1 table `2_06b_hr_by_transition.csv` (68 of 69 routes with a term listed); its hazard ratio is therefore constant 0.043 here and in row 6. Cause: the route has 0 events after heavy harvest (`transition_set.csv`, n_harv2 = 0), so the model has no TSD term for it (model rule A6); its absence from the Step 1 table is consistent with that.
 - Caveat (share): the share is undefined for states with no affected exit (132 of 975 state rows: 7 of 13 states under fire, 4 of 13 under pest), so the fire and pest groups rest on the affected states only (6 and 9 states) and a group with no affected state has no value. The direction size is weighted by the reference mix, so a large factor on a rare destination counts little.
 - Caveat (extreme direction factors): factors computed on very small reference shares are large with very wide intervals (largest: regen -> sugar_maple under light harvest, reference share 0.0003, factor up to 344, interval 10 to 10,000); read them with the reference mix next to them.
 - Caveat (range): memory evaluates hazards at ages a + t up to 90 y (record about 55 y) and disturbance scenarios at TSD = d + t up to 90 y; the log(TSD + 1) term is extrapolated beyond the observed range of each route (not checked here).
@@ -943,6 +944,7 @@ Heavy harvest (d = time since disturbance at the start of the stay):
 
   The interval over all 13 states excludes 0 only for heavy harvest at GDD -1 SD (S50, all four d). The interaction is concentrated in regen (interval excludes 0 in 26 of 32 scenarios at S50), fir (17), other_temperate (10) and red_maple (8); never for jack_pine, white_spruce, yellow_birch. For regen at GDD +1 SD the interaction is the same with gamma = 0 (gamma part 0): it comes from the non-linearity of S in the hazards, not from the GDD x disturbance coefficients; at GDD -1 SD, gamma accounts for between a quarter and two thirds of it (pest, harvest) and for none of it under fire. The gamma part excludes 0 in 0-4 states per scenario (most for light harvest at +1 SD: 4). The joint effect (disturbance and GDD together, against the undisturbed stand at GDD 0) excludes 0 in 4-13 states. The large regen differences under harvest agree in direction with Step 1 row 7a (regen exits have the lowest GDD x disturbance ratios, 0.41 light, 0.39 heavy). Entropy: differences small (largest state 0.8 nats, all-states median 0 to 0.2).
 - Red flag: none.
+- Caveat (route without a GDD term): regen -> sugar_maple has no undisturbed GDD term (model rule A11, n_undist = 0), so in the gamma = 0 version that route has no GDD response.
 - Caveat (what DD is): DD is the difference of the two GDD effects in the fitted model; it contains the GDD x disturbance coefficients and the effect of the disturbance on the baseline hazards and the non-linearity of S and CIF together. The gamma = 0 version separates the part due to gamma inside the same model (flag and TSD terms not re-estimated); it is not a test that the interaction is needed.
 - Caveat (range): GDD -1 SD lies outside the observed GDD range of the disturbed stands in most routes (Step 1, row 7b: light harvest 68 of 68 routes, heavy harvest 40 of 67), and TSD = d + t reaches 90 y, beyond the record; results are properties of the fitted process.
 - Caveat (numerics): the undisturbed stands here are on the 0.1 y grid, so the undisturbed GDD effect differs from the 6a tables by at most 6e-3 pp (shares); S is exact.

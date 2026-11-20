@@ -278,7 +278,7 @@ tab_dest <- function(Ar, As, kind = "pp") { E <- EFF[[kind]](As, Ar); gdef <- gr
 
 # ==== Step 2, row 6b (memory): a stand already `a` years in the state, undisturbed, constant covariates, vs a = 0 (Lukas, 19 Nov) =====================================================================
 # Conditional on still being in the state at age a (hazards from the Weibull at age a + u): S_c(h) = S(a+h) / S(a); conditional cumulative incidence CIF_c,ij(h) = [CIF_ij(a+h) - CIF_ij(a)] / S(a);
-# window shares among stands that left within h after a: CIF_c,ij(h) / (1 - S_c(h)); full shares from a onwards p_ij(a) = [p_ij - CIF_ij(a)] / S(a); mean time within the next 50 y = [int_0^{a+50} S - int_0^a S] / S(a);
+# window shares among stands that left within h after a: CIF_c,ij(h) / (1 - S_c(h)); full shares from a onwards p_ij(a) = [p_ij - CIF_ij(a)] / S(a);
 # mean residual life m(a) = [int_0^Inf S - int_0^a S] / S(a). a = 0 is the reference stand (scenario_outcomes of the unchanged model; the identity is checked in 3_06b). Returns, per a, the same list structure as scenario_outcomes (by, dest) so the
 # paired tables (tab_state, tab_dest) and figures can be reused; S_T = remainder of the full-stay integrals for the conditional stand (S(T) / S(a)); NULL while the resumable integrals are pending.
 memory_outcomes <- function(m, a_set = c(10, 25, 40), h_set = SHARE_HOR, cores = max(1L, min(parallel::detectCores() - 1L, 6L))) {
