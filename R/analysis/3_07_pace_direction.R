@@ -5,7 +5,7 @@
 # Scenarios: GDD, CMI, soil at -1 / +1 SD (6a); memory a = 10 / 25 / 40 y, hazards at age a + t vs t (6b); fire, pest, light and heavy harvest at d = 0 / 10 / 25 / 40 y, TSD = d + t (6c).
 # Checks: pace x direction_ij = HR_ij(t) from the parameter formula (GDD/CMI/soil exp(beta z); disturbance exp(term + c log(d + t + 1)); memory ((a + t) / t)^(alpha - 1)); sum_j m_ij(reference) x direction_ij = 1;
 #   comparison with the Step 1 hazard ratios (2_04, 2_06b) where they exist. Groups as row 6: group value = median over the group's states per draw; type of move for the direction factor only.
-# S, CIF and destination shares are not split here (row 6). 2,000 joint draws, seed 20261118, alpha <= 0 redrawn (as rows 1-6). Stages (env STAGE): calc -> figs. Resumable (BUDGET seconds per call): PENDING -> run again.
+# S, CIF and destination shares are not split here (row 6). 2,000 joint draws, seed 20261118, alpha <= 0 redrawn (as rows 1-6). Stages (env STAGE): calc -> check / hr / figs / over / share. Resumable (BUDGET seconds per call): PENDING -> run again.
 suppressPackageStartupMessages({ library(data.table); library(ggplot2); library(patchwork) })
 source(here::here("R", "analysis", "engine.R")); source(here::here("R", "00_groups.R")); source(here::here("R", "13_fig_helpers.R"))
 STAGE <- Sys.getenv("STAGE", "calc"); BUDGET <- as.numeric(Sys.getenv("BUDGET", "120")); T00 <- Sys.time(); el <- function() as.numeric(difftime(Sys.time(), T00, units = "secs"))
@@ -137,58 +137,33 @@ if (STAGE == "over") {
     sv2(p, file.path(FD, sprintf("3_07_overview_direction_heatmap_%dy.png", t0)), w, 2 + 0.17 * length(kk), 200); cat("overview", t0, round(el()), "s\n") }
   cat("COMPLETE (", round(el()), "s )\n") }
 
-# ==== stage share: pace share per transition and per group (Lukas, 20 Nov) ====================================================================================================================
-# pace share = |log pace| / (|log pace| + |log direction|) per draw and transition: 1 = all pace, 0 = all direction, 0.5 = equal weight (log HR = log pace + log direction). Undefined (NA) where both factors are exactly 1
-# (exit not affected, in a state with no affected exit). Group value per draw = median over the group's transitions with a defined share (as the row 6 group rule); groups as Step 1 forests: all routes, origin thermal group,
-# origin shade tolerance, type of move.
+# ==== stage share: pace share per state (Lukas, 20 Nov; replaces the per-transition share) ==================================================================================================
+# Built as the entropy of row 5: each route counts by its share. Per state i, scenario, t = 10 / 25 / 50 y and draw:
+#   pace size = |log pace_i|;  direction size = sum_j m_ij(reference, t) x |log direction_ij|;  pace share = pace size / (pace size + direction size)  (1 = only pace, 0 = only direction).
+# Undefined (NA) where pace size + direction size = 0 (no exit of the state is affected). Report point (pooled estimate = row 1 of the draws), median, 2.5 / 97.5 percentiles over draws.
+# Groups: thermal group and shade-tolerance group; group value per draw = median over the group's states with a defined share (as rows 1-6). No grouping over transitions, no "all routes".
 if (STAGE == "share") {
-  m <- load_model(n_draw = N_DRAW, seed = SEED, alpha_nonpos = "redraw")
-  TRN <- rbindlist(lapply(ORDER, function(o) data.table(origin = o, dest = ORDER[m$EX[[o]]$to]))); TRN[, `:=`(thermal = unname(GRP[origin]), tol = unname(TOL_GROUP[origin]), mtype = fifelse(origin == "regen", "out of regen", fifelse(dest == "regen", "into regen", "between states")))]
-  GL <- list(list(grouping = "all routes", group = "all routes", idx = seq_len(nrow(TRN)))); add <- function(g, v) for (u in unique(v[!is.na(v)])) GL[[length(GL) + 1L]] <<- list(grouping = g, group = u, idx = which(v == u))
-  add("origin thermal group", TRN$thermal); add("origin shade tolerance", TRN$tol); add("type of move", TRN$mtype)
-  qq <- function(v) { if (is.na(v[1])) return(c(point = NA_real_, median = NA_real_, lo = NA_real_, hi = NA_real_)); w <- v[-1]; c(point = v[1], median = median(w, na.rm = TRUE), lo = unname(quantile(w, 0.025, na.rm = TRUE)), hi = unname(quantile(w, 0.975, na.rm = TRUE))) }
-  one <- function(i) { sc <- SCN[i]; lapply(TT, function(t) { x <- calc_one(m, sc, t); lp <- abs(log(x$Ts / x$Tr)); SH <- matrix(NA_real_, nrow(lp), nrow(TRN))
-      for (k in seq_len(nrow(TRN))) { ld <- log(x$D[, TRN$origin[k], TRN$dest[k]]); den <- lp[, TRN$origin[k]] + abs(ld); SH[, k] <- ifelse(den < 1e-12 | abs(log(x$Ts[, TRN$origin[k]] / x$Tr[, TRN$origin[k]]) + ld) < 1e-9, NA_real_, lp[, TRN$origin[k]] / den) }   # exit not affected (own hazard ratio 1): pace and direction cancel, share = 0.5 by construction -> undefined
-      tr <- rbindlist(lapply(seq_len(nrow(TRN)), function(k) { q <- qq(SH[, k]); data.table(scenario = sc$id, driver = sc$driver, level = sc$level, t = t, origin = TRN$origin[k], dest = TRN$dest[k], share_point = q[["point"]], share_median = q[["median"]], share_lo = q[["lo"]], share_hi = q[["hi"]]) }))
-      gr <- rbindlist(lapply(GL, function(g) { v <- apply(SH[, g$idx, drop = FALSE], 1, function(r) if (all(is.na(r))) NA_real_ else median(r, na.rm = TRUE)); q <- qq(v)
-        data.table(scenario = sc$id, driver = sc$driver, level = sc$level, t = t, grouping = g$grouping, group = g$group, n_transitions = length(g$idx), n_defined = sum(!is.na(SH[1, g$idx])), share_point = q[["point"]], share_median = q[["median"]], share_lo = q[["lo"]], share_hi = q[["hi"]]) }))
-      list(tr = tr, gr = gr) }) }
-  R <- parallel::mclapply(seq_len(nrow(SCN)), one, mc.cores = 6L); bad <- vapply(R, function(z) inherits(z, "try-error"), TRUE); if (any(bad)) stop("share failed: ", R[bad][[1]])
-  tr <- rbindlist(lapply(R, function(z) rbindlist(lapply(z, `[[`, "tr")))); gr <- rbindlist(lapply(R, function(z) rbindlist(lapply(z, `[[`, "gr"))))
-  fwrite(tr, file.path(ROW, "3_07_share_by_transition.csv")); fwrite(gr, file.path(ROW, "3_07_share_by_group.csv"))
-  # checks: share in [0, 1]; point share equals the share recomputed from the pace and direction tables (pooled estimates)
+  m <- load_model(n_draw = N_DRAW, seed = SEED, alpha_nonpos = "redraw"); gdef <- group_defs()[grouping != "all states"]; SP <- split(gdef, by = c("grouping", "group"), drop = TRUE)
+  qq <- function(v) { if (is.na(v[1])) return(setNames(rep(NA_real_, 4), Q_NAMES)); w <- v[-1]; c(point = v[1], median = median(w, na.rm = TRUE), lo = unname(quantile(w, 0.025, na.rm = TRUE)), hi = unname(quantile(w, 0.975, na.rm = TRUE))) }
+  gmed <- function(M, idx) { idx <- idx[!is.na(M[1, idx])]; if (!length(idx)) return(rep(NA_real_, nrow(M))); if (length(idx) == 1L) M[, idx] else apply(M[, idx, drop = FALSE], 1, median) }
+  one <- function(i) { sc <- SCN[i]; f <- file.path(CACHE, paste0("share_", sc$id, ".rds")); if (file.exists(f)) return(readRDS(f))
+    R <- lapply(TT, function(t) { x <- calc_one(m, sc, t); nd <- nrow(x$Tr); PS <- abs(log(x$Ts / x$Tr)); DS <- matrix(NA_real_, nd, 13, dimnames = list(NULL, ORDER))
+      for (o in ORDER) { to <- m$EX[[o]]$to; DS[, o] <- rowSums(x$Mr[, o, to, drop = FALSE] * abs(log(x$D[, o, to, drop = FALSE])), na.rm = TRUE) }
+      SH <- ifelse(PS + DS < 1e-12, NA_real_, PS / (PS + DS)); ids <- list(scenario = sc$id, driver = sc$driver, level = sc$level, t = t)
+      one_tab <- function(M) as.list(setNames(qq(M), Q_NAMES))
+      st <- rbindlist(lapply(ORDER, function(o) { r <- c(ids, list(origin = o, thermal = GRP[[o]], tolerance = TOL_GROUP[[o]]))
+        as.data.table(c(r, setNames(as.list(qq(PS[, o])), paste0("pacesize_", Q_NAMES)), setNames(as.list(qq(DS[, o])), paste0("dirsize_", Q_NAMES)), setNames(as.list(qq(SH[, o])), paste0("share_", Q_NAMES)))) }))
+      gr <- rbindlist(lapply(SP, function(g) { as.data.table(c(ids, list(grouping = g$grouping[1], group = g$group[1], n_states = nrow(g), n_defined = sum(!is.na(SH[1, g$origin]))),
+        setNames(as.list(qq(gmed(PS, g$origin))), paste0("pacesize_", Q_NAMES)), setNames(as.list(qq(gmed(DS, g$origin))), paste0("dirsize_", Q_NAMES)), setNames(as.list(qq(gmed(SH, g$origin))), paste0("share_", Q_NAMES)))) }))
+      list(st = st, gr = gr, rng = c(min = min(SH, na.rm = TRUE), max = max(SH, na.rm = TRUE))) }); saveRDS(R, f); R }
+  R <- parallel::mclapply(seq_len(nrow(SCN)), one, mc.cores = 4L); bad <- vapply(R, function(z) inherits(z, "try-error"), TRUE); if (any(bad)) stop("share failed: ", R[bad][[1]])
+  st <- rbindlist(lapply(R, function(z) rbindlist(lapply(z, `[[`, "st")))); gr <- rbindlist(lapply(R, function(z) rbindlist(lapply(z, `[[`, "gr"))))
+  gr <- gr[order(match(scenario, SCN$id), t, match(grouping, GKIND), match(group, GORD6))]
+  fwrite(st, file.path(ROW, "3_07_share_by_state.csv")); fwrite(gr, file.path(ROW, "3_07_share_by_group.csv"))
+  # checks: (1) share in [0, 1] in every draw; (2) point values recomputed from the pace and direction tables (pooled estimates); (3) undefined only where every exit of the state is unaffected (pace and direction 1)
   ps <- fread(file.path(ROW, "3_07_pace_by_state.csv")); dt <- fread(file.path(ROW, "3_07_direction_by_transition.csv"))
-  z <- merge(merge(tr, dt[, .(scenario, t, origin, dest, dir = direction_point)], by = c("scenario", "t", "origin", "dest")), ps[, .(scenario, t, origin, pace = pace_point)], by = c("scenario", "t", "origin"))
-  z[, chk := ifelse(abs(log(pace) + log(dir)) < 1e-9, NA_real_, abs(log(pace)) / (abs(log(pace)) + abs(log(dir))))]; ck <- data.table(n_transition_rows = nrow(tr), n_group_rows = nrow(gr), n_undefined_point = sum(is.na(tr$share_point)), min_share = min(c(tr$share_point, tr$share_lo, gr$share_point, gr$share_lo), na.rm = TRUE),
-    max_share = max(c(tr$share_point, tr$share_hi, gr$share_point, gr$share_hi), na.rm = TRUE), max_abs_dev_vs_tables = max(abs(z$chk - z$share_point), na.rm = TRUE), n_undefined_both_tables = sum(is.na(z$chk) & is.na(z$share_point)))
-  fwrite(ck, file.path(ROW, "3_07_checks_share.csv")); print(ck); cat("COMPLETE (", round(el()), "s )\n") }
-
-# ==== stage sharefigs: pace share, heatmaps (form of Step 1, heat() of 13_fig_helpers.R: origin x destination, one figure per driver and t, panels = levels) and forests (form of 3_06_overview_forest) ====
-if (STAGE == "sharefigs") {
-  sh <- fread(file.path(ROW, "3_07_share_by_transition.csv")); sg <- fread(file.path(ROW, "3_07_share_by_group.csv")); SCL <- function(x) SCN$slab[match(x, SCN$id)]
-  FAM <- list(climate_site = list(ids = c("gdd_m1", "gdd_p1", "cmi_m1", "cmi_p1", "soil_m1", "soil_p1"), name = "GDD, CMI and soil", ncol = 3, w = 21, h = 13.5), memory = list(ids = paste0("mem_a", c(10, 25, 40)), name = "memory", ncol = 3, w = 21, h = 7.5),
-              fire = list(ids = paste0("fire_d", c(0, 10, 25, 40)), name = "fire", ncol = 2, w = 14, h = 13), pest = list(ids = paste0("pest_d", c(0, 10, 25, 40)), name = "pest", ncol = 2, w = 14, h = 13),
-              harv_light = list(ids = paste0("harv_light_d", c(0, 10, 25, 40)), name = "light harvest", ncol = 2, w = 14, h = 13), harv_heavy = list(ids = paste0("harv_heavy_d", c(0, 10, 25, 40)), name = "heavy harvest", ncol = 2, w = 14, h = 13))
-  for (fm in names(FAM)) for (t0 in TT) { z <- FAM[[fm]]; lv <- SCL(z$ids)
-    d <- merge(sh[t == t0 & scenario %in% z$ids], hr[t == t0, .(scenario, origin, dest, hr_lo, hr_hi)], by = c("scenario", "origin", "dest"))
-    d <- d[, .(panel = factor(SCL(scenario), lv), from = origin, to = dest, status = fifelse(is.na(share_point), "noterm", "value"), fillv = share_point - 0.5, txt = fifelse(is.na(share_point), "–", sprintf("%.2f", share_point)), bold = hr_lo > 1 | hr_hi < 1)]
-    g0 <- CJ(panel = factor(lv, lv), from = ORDER, to = ORDER)[from != to]; g0 <- g0[!d, on = .(panel, from, to)]; g0[, `:=`(status = "notmod", fillv = NA_real_, txt = "", bold = FALSE)]
-    p <- heat(rbind(d, g0), "Pace share", limits = c(-0.5, 0.5), title = paste("Pace share of the effect on the exit hazard:", z$name), subtitle = sprintf("%d years in the state; red = mostly pace, blue = mostly direction; bold = 95%% interval of the hazard ratio excludes 1; – = exit not affected", t0),
-              trans_lab = function(x) sprintf("%.2f", x + 0.5), breaks = c(-0.5, -0.25, 0, 0.25, 0.5)) + facet_wrap(~panel, ncol = z$ncol)
-    sv2(p, file.path(FD, sprintf("3_07_share_heatmap_%s_%dy.png", fm, t0)), z$w, z$h, 200) }
-  TGS <- c("regen", "boreal", "pioneer", "temperate"); GORDER <- c("all routes", TGS, "intolerant", "intermediate", "tolerant", "into regen", "out of regen", "between states"); ns <- nrow(SCN)
-  HC <- c(`10` = "#6baed6", `25` = "#2171b5", `50` = "#08306b"); fcol <- scale_colour_manual(values = HC, labels = paste(TT, "y"), name = "Years in the state")
-  fshp <- scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 1), labels = c(`TRUE` = "95% interval excludes 0.5", `FALSE` = "95% interval includes 0.5"), name = NULL); vl <- geom_vline(xintercept = 0.5, colour = "grey50", linetype = "dashed", linewidth = 0.3)
-  fth <- theme(legend.position = "bottom", strip.text.x = element_text(size = 7)); xs <- scale_x_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)); ww <- max(7, 1.2 + 1.5 * ns)
-  # forest per transition (unaffected exits left out), all horizons in one figure
-  d <- sh[!is.na(share_point)]; d[, `:=`(sc = factor(SCL(scenario), SCN$slab), o = factor(paste("From:", lab(origin)), paste("From:", lab(ORDER))), de = factor(lab(dest), rev(lab(ORDER))), tt = factor(t), ex = fcoalesce(share_lo > 0.5 | share_hi < 0.5, FALSE))]
-  p1 <- ggplot(d, aes(share_point, de, colour = tt, shape = ex)) + vl + geom_pointrange(aes(xmin = share_lo, xmax = share_hi), position = position_dodge(0.8), size = 0.15, linewidth = 0.3, na.rm = TRUE) + fcol + fshp + xs +
-    facet_grid(o ~ sc, scales = "free_y", space = "free_y") + labs(x = "Pace share", y = "To") + fth + theme(strip.text.y = element_text(angle = 0, hjust = 0, size = 7), panel.spacing.x = unit(0.1, "cm"))
-  sv2(p1, file.path(ROW, "3_07_share_forest_by_transition.png"), ww, 28, 150)
-  # forest per group (medians over the affected transitions only), all horizons in one figure
-  g <- sg[!is.na(share_point)]; g[, `:=`(sc = factor(SCL(scenario), SCN$slab), grouping = factor(grouping, c("all routes", "origin thermal group", "origin shade tolerance", "type of move")), gl = sprintf("%s (%d)", lab(group), n_transitions), tt = factor(t), ex = fcoalesce(share_lo > 0.5 | share_hi < 0.5, FALSE))]
-  lvl <- unique(g[order(grouping, match(group, GORDER)), gl]); g[, gl := factor(gl, rev(lvl))]
-  p2 <- ggplot(g, aes(share_point, gl, colour = tt, shape = ex)) + vl + geom_pointrange(aes(xmin = share_lo, xmax = share_hi), position = position_dodge(0.7), size = 0.2, linewidth = 0.35, na.rm = TRUE) + fcol + fshp + xs +
-    facet_grid(grouping ~ sc, scales = "free_y", space = "free_y") + labs(x = "Pace share (median over the group's affected transitions)", y = NULL) + fth
-  sv2(p2, file.path(ROW, "3_07_share_forest_by_group.png"), ww, 8, 150)
-  cat("COMPLETE (", round(el()), "s )\n") }
+  dd <- dt[, .(dsz = sum(refmix_point * abs(log(direction_point)), na.rm = TRUE)), by = .(scenario, t, origin)]
+  z <- merge(merge(st, ps[, .(scenario, t, origin, pace = pace_point)], by = c("scenario", "t", "origin")), dd, by = c("scenario", "t", "origin")); z[, `:=`(psz = abs(log(pace)), shc = fifelse(abs(log(pace)) + dsz < 1e-12, NA_real_, abs(log(pace)) / (abs(log(pace)) + dsz)))]
+  ck <- data.table(n_state_rows = nrow(st), n_group_rows = nrow(gr), n_undefined_state_rows = sum(is.na(st$share_point)), min_share_any_draw = min(vapply(R, function(y) min(vapply(y, function(w) w$rng[["min"]], 0)), 0)), max_share_any_draw = max(vapply(R, function(y) max(vapply(y, function(w) w$rng[["max"]], 0)), 0)),
+    max_abs_dev_pacesize = max(abs(z$psz - z$pacesize_point)), max_abs_dev_dirsize = max(abs(z$dsz - z$dirsize_point)), max_abs_dev_share = max(abs(z$shc - z$share_point), na.rm = TRUE), n_undefined_mismatch = sum(is.na(z$shc) != is.na(z$share_point)))
+  fwrite(ck, file.path(ROW, "3_07_checks_share.csv")); print(t(ck)); print(st[origin == "black_spruce" & scenario == "gdd_p1" & t == 25, .(pacesize_point, dirsize_point, share_point)]); cat("COMPLETE (", round(el()), "s )\n") }
