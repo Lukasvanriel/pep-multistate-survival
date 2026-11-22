@@ -1,6 +1,6 @@
 # Step 3 (several changes, the process): choices to settle before coding
 
-Prepared 20 Nov 2026. No code written, nothing decided. Section folder `4_process` (brief §6): scripts `R/analysis/4_01_*.R` to `4_07_*.R`, outputs `data-output/final/analysis/4_process/`.
+Prepared 20 Nov 2026. **Resolved 22 Nov: all choices are decided; the decisions are in the plan (Step 3 design and the Step 3 rows). The plan wins where this file differs.** Section folder `4_process` (brief §6): scripts `R/analysis/4_01_*.R` to `4_07_*.R`, outputs `data-output/final/analysis/4_process/`.
 
 **Read:** the brief; the plan (Conventions, Step 2 rows 1-8 as decided, Step 3, Step 4); the log (all Step 2 entries; from Data/Step 1 only the disturbance regime, choice of clock, rows 6a, 6b, 8, 9); `R/analysis/engine.R` in full; `R/00_groups.R`; `R/covariate_spec.R` by grep (TSD lines only).
 **Not opened, so not verified:** `plot_info.rds`, `visit_intervals.rds` (plot weights, observed GDD range, observed time in state at first visit are unchecked).

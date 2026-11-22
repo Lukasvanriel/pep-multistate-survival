@@ -80,6 +80,7 @@ You are helping Lukas (PhD, Université de Montréal) carry out the analysis pla
   ```
   (Check `uname -m` first; use linux-64 instead of linux-aarch64 on x86. The create step can take close to 180 s; if it times out, re-run it.)
 - **Only the doer installs R.** The doer keeps R through the check and any fixes, and removes it when the section is closed (after the fixes commit, or after the check if there are no fixes): `rm -rf $HOME/mm`, then show `df -h /sessions`. Also remove anything else you created in your session folder (scratch files). Deleting needs Lukas's permission (delete-permission tool).
+- **Steps 3-4 simulations run on Lukas's computer** (decided 22 Nov): scripts run end to end without chunking or time budgets; the doer tests them in the VM on small runs (few draws, few stands), then gives Lukas the exact command for the full run (Rscript from the project root) and checks the outputs he produces.
 - **The checker never installs R.** It checks in Python (always available in the VM), reading the `.rds`/`.csv` files directly. This keeps a single R install on the disk and makes the check independent of the doer's code.
 
 ## 9. Known pitfalls
