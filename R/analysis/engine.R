@@ -394,8 +394,41 @@ reduce_counts <- function(rec) { B <- rec$B; dr <- rec$dr; ih <- rec$ih; cnt <- 
   list(occ = occ, stay = stay, fexit = fexit, fe = fe, ret = ret, nge1 = nge1, nge2 = nge2, nmove = nmove, route = rec$rc) }
 
 # bind the first dimension (draws) of a list of matrices / 3-d arrays
-proc_cat1 <- function(L) { d <- dim(L[[1]]); if (length(d) == 2L) return(do.call(rbind, L))
-  out <- array(L[[1]][1], c(sum(vapply(L, function(x) dim(x)[1], 1L)), d[2], d[3])); r0 <- 0L; for (x in L) { k <- dim(x)[1]; out[r0 + seq_len(k), , ] <- x; r0 <- r0 + k }; out }
+proc_cat1 <- function(L) { if (length(L) == 1L) return(L[[1]]); d <- dim(L[[1]]); if (length(d) == 2L) return(do.call(rbind, L))
+  out <- array(L[[1]][1], c(sum(vapply(L, function(x) dim(x)[1], 1L)), d[2], d[3])); r0 <- 0L; for (x in L) { k <- dim(x)[1]; out[r0 + seq_len(k), , ] <- x; r0 <- r0 + k }
+  if (!is.null(dimnames(L[[1]]))) dimnames(out) <- c(list(NULL), dimnames(L[[1]])[2:3]); out }
+
+# extended reducer (one run, all rows 1-7; Lukas, 22 Nov): counts of stands per draw (integers; divide by n), horizons 10 / 25 / 50 y as the last dimension (dimnames "10", "25", "50"). Written independently of reduce_counts (they overlap in
+# occ, stay, fexit, ret, nge1, nge2, nmove, route; the overlap is checked in 4_00_engine_checks.R, check 7). Groups from R/00_groups.R: thermal boreal / pioneer / temperate / regen, shade tolerance intolerant / intermediate / tolerant (regen and other_temperate
+# have no tolerance target; plan row 3).
+#   occ (B x 13 x 3)    state at the horizon (rows 1 and 2: occupancy, and by start state P_ij(t))
+#   stay (B x 3), fexit (B x 13 x 3)   first stay: not yet left; first move done by the horizon and its destination
+#   path (B x 3 x 3)    row 2 split by the start state i: never_left (= stay), left_and_back (left, and in the start state at the horizon), elsewhere (not in the start state at the horizon); the three add to n
+#   gfe (B x 7 x 3)     row 3: stands whose first entry into the group (earliest entry among the group's states) is by the horizon, 4 thermal + 3 tolerance groups (dimnames "thermal: boreal" ...). A start state inside the group counts as entered at 0
+#                       (all n stands): "starts already in the target group not defined" is applied when reading (row 4_03), not here
+#   pw (B x 9 x 3)      row 4: stands that entered thermal group j by the horizon (j = temperate, boreal, pioneer) having entered group k strictly before their first entry into j; k = the other thermal groups and regen; dimnames "k before j".
+#                       The start state is never a k state: group k's first entry is the earliest entry into its states EXCLUDING the start state (for a start in group k this is a passage through another state of k; the reading can
+#                       mask these pairs, plan R4.3); for j the start state counts as entered at 0, so a start inside j gives 0 here (and gfe n)
+#   ret, nge1, nge2, nmove (B x 3)   row 6: first return to the start state done; at least 1 / 2 moves; total moves (E[N(t)] = nmove / n)
+#   route (B x 90 x 3)  row 7: moves per route (order of m$modelled) up to the horizon
+if (!exists("GRP") || !exists("TOL_GROUP")) source(here::here("R", "00_groups.R"))
+PROC_TGRP <- c("boreal", "pioneer", "temperate", "regen"); PROC_OGRP <- c("intolerant", "intermediate", "tolerant")
+PROC_GROUPS <- c(setNames(lapply(PROC_TGRP, function(g) which(GRP[ORDER] == g)), paste0("thermal: ", PROC_TGRP)), setNames(lapply(PROC_OGRP, function(g) which(TOL_GROUP[ORDER] == g)), paste0("tolerance: ", PROC_OGRP)))
+PROC_PATHS <- local({ j <- c("temperate", "boreal", "pioneer"); do.call(rbind, lapply(j, function(x) data.frame(k = setdiff(PROC_TGRP, x), j = x))) }); PROC_PATHS$name <- paste(PROC_PATHS$k, "before", PROC_PATHS$j)
+reduce_process <- function(rec) { B <- rec$B; dr <- rec$dr; ih <- rec$ih; N <- rec$N; si <- match(rec$o, S); HN <- c("10", "25", "50")
+  mn <- function(ix) if (!length(ix)) rep.int(PROC_NEVER, N) else do.call(pmin, lapply(ix, function(j) rec$FE[, j]))
+  gin <- lapply(PROC_GROUPS, mn); gex <- lapply(PROC_GROUPS[paste0("thermal: ", PROC_TGRP)], function(ix) mn(setdiff(ix, si))); names(gex) <- PROC_TGRP
+  a3 <- function(k, nm) array(0L, c(B, k, 3L), dimnames = list(NULL, nm, HN)); m2 <- function() matrix(0L, B, 3L, dimnames = list(NULL, HN))
+  occ <- a3(nS, ORDER); fexit <- a3(nS, ORDER); path <- a3(3L, c("never_left", "left_and_back", "elsewhere")); gfe <- a3(length(gin), names(gin)); pw <- a3(nrow(PROC_PATHS), PROC_PATHS$name)
+  stay <- ret <- nge1 <- nge2 <- nmove <- m2()
+  for (i in 1:3) { s_i <- rec$st_at[, i]; lft <- rec$fx <= ih[i]
+    for (j in seq_len(nS)) { occ[, j, i] <- tabulate(dr[s_i == j], B); fexit[, j, i] <- tabulate(dr[lft & rec$fd == j], B) }
+    stay[, i] <- tabulate(dr[!lft], B); path[, 1, i] <- stay[, i]; path[, 2, i] <- tabulate(dr[lft & s_i == si], B); path[, 3, i] <- tabulate(dr[s_i != si], B)
+    for (q in seq_along(gin)) gfe[, q, i] <- tabulate(dr[gin[[q]] <= ih[i]], B)
+    for (q in seq_len(nrow(PROC_PATHS))) { gj <- gin[[paste0("thermal: ", PROC_PATHS$j[q])]]; pw[, q, i] <- tabulate(dr[gex[[PROC_PATHS$k[q]]] < gj & gj <= ih[i]], B) }
+    ret[, i] <- tabulate(dr[rec$ret <= ih[i]], B); nge1[, i] <- tabulate(dr[rec$nm_at[, i] >= 1L], B); nge2[, i] <- tabulate(dr[rec$nm_at[, i] >= 2L], B); nmove[, i] <- as.integer(rowsum(rec$nm_at[, i], dr)) }
+  route <- rec$rc; dimnames(route) <- list(NULL, NULL, HN)
+  list(occ = occ, stay = stay, fexit = fexit, path = path, gfe = gfe, pw = pw, ret = ret, nge1 = nge1, nge2 = nge2, nmove = nmove, route = route) }
 
 # proc_run: one scenario, the start states `starts`, n stands per parameter row, rows of load_model() (default all: row 1 = point estimate, then the draws), blocks of `block` rows in parallel (mclapply). Runs end to end (no chunking, no cache).
 # reduce = a function of the per-stand records of proc_sim (default reduce_counts; reduce = identity returns the records, small runs only). Returns list(res = list by start state of the reduced results, rows concatenated over blocks in the order of `rows`;

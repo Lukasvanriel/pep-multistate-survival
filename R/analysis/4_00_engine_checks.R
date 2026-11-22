@@ -11,6 +11,8 @@
 #   3  alpha = 1 (all alphas set to 1, rates e^b0y) against the Markov chain: the step chain (exact for the grid) per draw, z test; and its distance to the matrix exponential exp(Q t) (step error, deterministic).
 #   4  undisturbed (reference): occupancy from the renewal equation P_ij(t) = d_ij S_i(t) + sum_k int dQ_ik(u) P_kj(t - u), Q = the CIFs of stay_curve, on the same grid, against the simulation (z test).
 #   5  refinement at 0.01 y on the point estimate: renewal equation 0.1 vs 0.01 y (deterministic); simulation at 0.01 y against the renewal equation; disturbed scenario (heavy harvest d = 10): simulation 0.1 vs 0.01 y (two-sample z).
+#   7  extended reducer (reduce_process, used by 4_00_simulate.R) reproduces reduce_counts where they overlap (occ, stay, fexit, ret, nge1, nge2, nmove, route: identical counts), and its new fields (path split, group entry, pathway counts)
+#      equal an independent per-stand recomputation from the per-stand records; identities (path adds to n; pathway <= entered j; start group entered at 0); two scenarios (reference, heavy harvest d = 10), 13 start states.
 #   6  two-state toys with closed forms: absorbing Weibull (alpha 1.6 and 0.7: occupancy, E[N]) and a two-state Markov chain (occupancy and E[N_AB], E[N_BA], closed form of the continuous chain and of the step chain).
 # z tests: z = (observed total - expected total) / sqrt(sum over draws n p (1 - p)), p = exact probability of the draw; a check fails if |z| > ZCRIT (5) in any cell; small cells use exact Poisson tails (cells with zero variance must match exactly).
 # Outputs: data-output/<RUN_TAG>/analysis/4_process/4_00_engine_checks_{summary,cells}.csv
@@ -123,6 +125,21 @@ for (st in c("A", "B")) { X <- Xm[[if (st == "A") "regen" else "jack_pine"]]; ch
 CELLS[[length(CELLS) + 1L]] <- rbindlist(D)[grepl("^E\\[N", cell)]
 for (st in c("A", "B")) summ("6 toy two-state Markov", paste("start", st), rbindlist(D)[scenario == paste("start", st)], sprintf("lambda %g, mu %g; expected = step chain; the continuous closed form is within the step error below", lam, mu))
 ident("6 toy two-state Markov: step chain vs closed form of the continuous chain (max |difference|, P and E[N])", "both starts", gap6, TOL_STEP, sprintf("tolerance %g", TOL_STEP))
+
+# ---- check 7: extended reducer = reduce_counts where they overlap; new fields against a per-stand recomputation ----------------------------------------------------------------------------------
+NC <- min(NR, 41L); N7 <- 200L
+for (sn in c("reference", "harv_heavy_d10")) { rr <- proc_run(m, SCN[[sn]], n = N7, rows = seq_len(NC), block = NC, cores = CORES, seed = SEED, reduce = identity)$res; d_ov <- 0; d_new <- 0; d_id <- 0
+  for (o in ORDER) { rec <- rr[[o]]; a <- reduce_counts(rec); e <- reduce_process(rec); si <- match(o, S); stopifnot(rec$B == NC)
+    for (nm in c("occ", "stay", "fexit", "ret", "nge1", "nge2", "nmove", "route")) d_ov <- max(d_ov, abs(as.numeric(a[[nm]]) - as.numeric(e[[nm]])))
+    for (i in 1:3) for (r in seq_len(NC)) { p <- (r - 1L) * N7 + seq_len(N7); FE <- rec$FE[p, , drop = FALSE]; fx <- rec$fx[p]; sti <- rec$st_at[p, i]; ihh <- rec$ih[i]
+      d_new <- max(d_new, abs(sum(sti == si & fx <= ihh) - e$path[r, 2, i]), abs(sum(sti != si) - e$path[r, 3, i]), abs(sum(fx > ihh) - e$path[r, 1, i]))
+      for (q in seq_along(PROC_GROUPS)) d_new <- max(d_new, abs(sum(apply(FE[, PROC_GROUPS[[q]], drop = FALSE], 1, function(x) any(x <= ihh))) - e$gfe[r, q, i]))
+      for (q in seq_len(nrow(PROC_PATHS))) { kk <- setdiff(PROC_GROUPS[[paste0("thermal: ", PROC_PATHS$k[q])]], si); jj <- PROC_GROUPS[[paste0("thermal: ", PROC_PATHS$j[q])]]
+        cnt <- sum(vapply(seq_len(N7), function(u) { tj <- min(FE[u, jj]); length(kk) > 0L && tj <= ihh && min(FE[u, kk]) < tj }, TRUE)); d_new <- max(d_new, abs(cnt - e$pw[r, q, i])) } }
+    d_id <- max(d_id, max(abs(apply(e$path, c(1, 3), sum) - N7)), max(pmax(0, e$pw[, , 1] - e$gfe[, paste0("thermal: ", PROC_PATHS$j), 1])), max(pmax(0, e$pw[, , 3] - e$gfe[, paste0("thermal: ", PROC_PATHS$j), 3])),
+      max(abs(e$gfe[, paste0("thermal: ", GRP[[o]]), ] - N7)))
+    if (isTRUE(TOL_GROUP[[o]] %in% PROC_OGRP)) d_id <- max(d_id, max(abs(e$gfe[, paste0("tolerance: ", TOL_GROUP[[o]]), ] - N7))) }
+  ident("7 extended reducer = reduce_counts (overlapping fields, identical counts)", sn, d_ov, 0); ident("7 path split, group entry, pathway counts = per-stand recomputation", sn, d_new, 0); ident("7 identities (path adds to n; pathway <= entered j; start group entered at 0)", sn, d_id, 0) }
 
 # ---- write and report ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 cells <- rbindlist(CELLS, fill = TRUE); sm <- rbindlist(SUMM); fwrite(cells, file.path(OUT, "4_00_engine_checks_cells.csv")); fwrite(sm, file.path(OUT, "4_00_engine_checks_summary.csv"))
