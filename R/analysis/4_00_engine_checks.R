@@ -130,6 +130,7 @@ ident("6 toy two-state Markov: step chain vs closed form of the continuous chain
 NC <- min(NR, 41L); N7 <- 200L
 for (sn in c("reference", "harv_heavy_d10")) { rr <- proc_run(m, SCN[[sn]], n = N7, rows = seq_len(NC), block = NC, cores = CORES, seed = SEED, reduce = identity)$res; d_ov <- 0; d_new <- 0; d_id <- 0
   for (o in ORDER) { rec <- rr[[o]]; a <- reduce_counts(rec); e <- reduce_process(rec); si <- match(o, S); stopifnot(rec$B == NC)
+    ef <- reduce_process(rec, setdiff(names(e), "route")); stopifnot(identical(names(ef), setdiff(names(e), "route")), identical(ef$pw, e$pw))   # fields = all but route
     for (nm in c("occ", "stay", "fexit", "ret", "nge1", "nge2", "nmove", "route")) d_ov <- max(d_ov, abs(as.numeric(a[[nm]]) - as.numeric(e[[nm]])))
     for (i in 1:3) for (r in seq_len(NC)) { p <- (r - 1L) * N7 + seq_len(N7); FE <- rec$FE[p, , drop = FALSE]; fx <- rec$fx[p]; sti <- rec$st_at[p, i]; ihh <- rec$ih[i]
       d_new <- max(d_new, abs(sum(sti == si & fx <= ihh) - e$path[r, 2, i]), abs(sum(sti != si) - e$path[r, 3, i]), abs(sum(fx > ihh) - e$path[r, 1, i]))

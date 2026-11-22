@@ -415,7 +415,7 @@ if (!exists("GRP") || !exists("TOL_GROUP")) source(here::here("R", "00_groups.R"
 PROC_TGRP <- c("boreal", "pioneer", "temperate", "regen"); PROC_OGRP <- c("intolerant", "intermediate", "tolerant")
 PROC_GROUPS <- c(setNames(lapply(PROC_TGRP, function(g) which(GRP[ORDER] == g)), paste0("thermal: ", PROC_TGRP)), setNames(lapply(PROC_OGRP, function(g) which(TOL_GROUP[ORDER] == g)), paste0("tolerance: ", PROC_OGRP)))
 PROC_PATHS <- local({ j <- c("temperate", "boreal", "pioneer"); do.call(rbind, lapply(j, function(x) data.frame(k = setdiff(PROC_TGRP, x), j = x))) }); PROC_PATHS$name <- paste(PROC_PATHS$k, "before", PROC_PATHS$j)
-reduce_process <- function(rec) { B <- rec$B; dr <- rec$dr; ih <- rec$ih; N <- rec$N; si <- match(rec$o, S); HN <- c("10", "25", "50")
+reduce_process <- function(rec, fields = NULL) { B <- rec$B; dr <- rec$dr; ih <- rec$ih; N <- rec$N; si <- match(rec$o, S); HN <- c("10", "25", "50")
   mn <- function(ix) if (!length(ix)) rep.int(PROC_NEVER, N) else do.call(pmin, lapply(ix, function(j) rec$FE[, j]))
   gin <- lapply(PROC_GROUPS, mn); gex <- lapply(PROC_GROUPS[paste0("thermal: ", PROC_TGRP)], function(ix) mn(setdiff(ix, si))); names(gex) <- PROC_TGRP
   a3 <- function(k, nm) array(0L, c(B, k, 3L), dimnames = list(NULL, nm, HN)); m2 <- function() matrix(0L, B, 3L, dimnames = list(NULL, HN))
@@ -428,7 +428,8 @@ reduce_process <- function(rec) { B <- rec$B; dr <- rec$dr; ih <- rec$ih; N <- r
     for (q in seq_len(nrow(PROC_PATHS))) { gj <- gin[[paste0("thermal: ", PROC_PATHS$j[q])]]; pw[, q, i] <- tabulate(dr[gex[[PROC_PATHS$k[q]]] < gj & gj <= ih[i]], B) }
     ret[, i] <- tabulate(dr[rec$ret <= ih[i]], B); nge1[, i] <- tabulate(dr[rec$nm_at[, i] >= 1L], B); nge2[, i] <- tabulate(dr[rec$nm_at[, i] >= 2L], B); nmove[, i] <- as.integer(rowsum(rec$nm_at[, i], dr)) }
   route <- rec$rc; dimnames(route) <- list(NULL, NULL, HN)
-  list(occ = occ, stay = stay, fexit = fexit, path = path, gfe = gfe, pw = pw, ret = ret, nge1 = nge1, nge2 = nge2, nmove = nmove, route = route) }
+  out <- list(occ = occ, stay = stay, fexit = fexit, path = path, gfe = gfe, pw = pw, ret = ret, nge1 = nge1, nge2 = nge2, nmove = nmove, route = route)
+  if (is.null(fields)) out else { stopifnot(all(fields %in% names(out))); out[fields] } }   # fields = subset of the saved arrays (default all); the largest is route (90 routes)
 
 # proc_run: one scenario, the start states `starts`, n stands per parameter row, rows of load_model() (default all: row 1 = point estimate, then the draws), blocks of `block` rows in parallel (mclapply). Runs end to end (no chunking, no cache).
 # reduce = a function of the per-stand records of proc_sim (default reduce_counts; reduce = identity returns the records, small runs only). Returns list(res = list by start state of the reduced results, rows concatenated over blocks in the order of `rows`;
