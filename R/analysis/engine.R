@@ -331,3 +331,81 @@ disturbed_outcomes <- function(m, dist, d, h = 0.1, rows = NULL, cores = max(1L,
     W <- vapply(seq_along(to), function(k) r$C[[k]][, 3] / (1 - r$S[, 3]), numeric(nd)); if (!is.matrix(W)) W <- matrix(W, nrow = nd); by$Hwin[, o] <- apply(W, 1, ent)
     for (k in seq_along(to)) { de$cif10[, o, to[k]] <- r$C[[k]][, 1]; de$cif25[, o, to[k]] <- r$C[[k]][, 2]; de$cif50[, o, to[k]] <- r$C[[k]][, 3]; de$wshare[, o, to[k]] <- W[, k] } }
   list(by = by, dest = de) }
+
+
+# ==== Step 3: process engine (individual stands; Lukas, 22 Nov; plan "Step 3 design" (1)-(7)) ====================================================================================================
+# Individual stands on a grid of step h (0.1 y), horizon 50 y. A stand starts in state o at time in state 0 (and TSD = d if a disturbance has already happened, "none" otherwise). In step t (from (t-1) h to t h) a stand
+# in state k with time in state a leaves with probability 1 - exp(-dH), dH = sum over the exits of k of the step's cumulative-hazard increment (exact Weibull increments exp(eta_j) [(a + h)^alpha_j - a^alpha_j], with the
+# covariate / TSD part of eta_j taken at the step midpoint, as stay_curve), and goes to exit j with probability dH_j / dH (the exact split of the brief, section 6). At most one move per stand per step. A move is placed at the END of its
+# step: the new state is entered at grid time t h, its time in state is 0 from the next step on (time in state resets at every move). Time since disturbance does not reset: TSD(t) = d + t through all moves, not capped
+# (a stand in any state gets the disturbance terms of the exits that have one; exits without a term keep their undisturbed rate; no new disturbance occurs). Covariates are constant (scenario zg, zc, zs).
+# Random numbers (common random numbers): per block of draws and start state, one uniform U per stand and step, always drawn in the same order, so a scenario run with the same rows / block / n / seed uses the same U for the
+# same draw and stand slot. The stand leaves if U < pL = 1 - exp(-dH); the exit is chosen with V = U / pL (uniform on (0, 1) given a move, independent of the move itself) against the cumulative dH_j / dH.
+# Parameters: m = load_model() output (rows = parameter rows to use; row 1 = point estimate, rows 2.. = draws). All stands of one draw share its parameters.
+PROC_HOR <- c(10, 25, 50); PROC_NEVER <- 1000000000L   # horizons (y); PROC_NEVER = "not within 50 y" in the integer step records
+proc_scn <- function(zg = 0, zc = 0, zs = 0, dist = "none", d = 0, gam = 1) { stopifnot(dist %in% c("none", names(DIST_TERMS))); list(zg = zg, zc = zc, zs = zs, dist = dist, d = d, gam = gam) }
+
+# per-exit tables of one block of parameter rows: E[[label]] (B x steps) = exp(eta) of the step (covariates, TSD term at the step midpoint); W[[label]] (B x steps) = Weibull increment (a + h)^alpha - a^alpha for time in state
+# a = (column - 1) h (exactly the quantities of stay_curve, so a stand in its first stay has the stay_curve increments). B = number of rows.
+proc_tables <- function(m, rows, scn, h = 0.1, tmax = 50) {
+  nst <- as.integer(round(tmax / h)); stopifnot(abs(nst * h - tmax) < 1e-9, abs(tmax - PROC_HOR[3]) < 1e-9); TG <- (0:nst) * h; UM <- (TG[-1] + TG[-(nst + 1)]) / 2
+  tm <- if (scn$dist != "none") DIST_TERMS[[scn$dist]] else NULL; fu <- if (!is.null(tm)) f_tsd(scn$d + UM) else NULL; E <- W <- list()
+  for (lb in m$modelled) { X <- m$PAR[[lb]][rows, , drop = FALSE]
+    eta <- X[, "b0y"] + gcol(X, "z_gdd_3") * scn$zg + gcol(X, "z_cmi_gs") * scn$zc + gcol(X, "z_soil_pc1") * scn$zs
+    pw <- outer(X[, "alpha"], TG, function(al, tt) tt^al); W[[lb]] <- pw[, -1, drop = FALSE] - pw[, -(nst + 1), drop = FALSE]
+    E[[lb]] <- if (!is.null(tm) && tm[1] %in% colnames(X)) exp(outer(eta + X[, tm[1]] + scn$gam * gcol(X, tm[2]) * scn$zg, rep(1, nst)) + outer(gcol(X, tm[3]), fu)) else exp(outer(eta, rep(1, nst))) }
+  list(E = E, W = W, B = length(rows), nst = nst) }
+
+# n stands of start state o for each of the B parameter rows of `tab`. Returns the per-stand records (stand p belongs to row dr[p] = ceiling(p / n)):
+#   st_at, nm_at (N x 3): state (index in ORDER) and number of moves at 10 / 25 / 50 y; fx, fd (N): step of the first move and the state it goes to (PROC_NEVER / 0L if none);
+#   FE (N x 13): step of the first entry into each state (0 for the start state, PROC_NEVER if not within 50 y); ret (N): step of the first return to the start state (PROC_NEVER if none);
+#   rc (B x 90 x 3): number of moves per route (order of m$modelled) up to 10 / 25 / 50 y, summed over the n stands of each row. Time of an event = step x h.
+proc_sim <- function(tab, m, o, n, h = 0.1, seed = 20261118L) {
+  B <- tab$B; nst <- tab$nst; N <- B * n; dr <- rep.int(seq_len(B), rep.int(n, B)); ih <- as.integer(round(PROC_HOR / h)); stopifnot(nst == ih[3])
+  si <- match(o, S); nR <- length(m$modelled); RID <- lapply(S, function(s) match(m$EX[[s]]$lb, m$modelled))
+  st <- rep.int(si, N); age <- integer(N); nm <- integer(N); fx <- rep.int(PROC_NEVER, N); fd <- integer(N); ret <- rep.int(PROC_NEVER, N)
+  FE <- matrix(PROC_NEVER, N, nS); FE[, si] <- 0L; st_at <- nm_at <- matrix(0L, N, 3); rcv <- integer(B * nR * 3L); set.seed(seed)
+  for (t in seq_len(nst)) {
+    U <- runif(N); cnt <- tabulate(st, nS); st_new <- st; mv <- logical(N)
+    for (k in which(cnt > 0L)) { ex <- m$EX[[S[k]]]; K <- length(ex$lb); if (!K) next
+      idx <- which(st == k); dk <- dr[idx]; ak <- age[idx]
+      dH <- lapply(ex$lb, function(lb) tab$E[[lb]][dk + B * (t - 1L)] * tab$W[[lb]][dk + B * ak]); tot <- Reduce(`+`, dH); pl <- -expm1(-tot); u <- U[idx]; lv <- which(u < pl)
+      if (!length(lv)) next
+      ids <- idx[lv]; v <- u[lv] / pl[lv] * tot[lv]; slot <- rep.int(1L, length(lv))
+      if (K > 1L) { cum <- dH[[1]][lv]; for (e in 2:K) { slot <- slot + (v >= cum); if (e < K) cum <- cum + dH[[e]][lv] } }
+      slot <- pmin(slot, K); dest <- ex$to[slot]; st_new[ids] <- dest; mv[ids] <- TRUE; nm[ids] <- nm[ids] + 1L
+      f <- fx[ids] == PROC_NEVER; fx[ids[f]] <- t; fd[ids[f]] <- dest[f]
+      li <- ids + N * (dest - 1L); g <- FE[li] == PROC_NEVER; FE[li[g]] <- t
+      r <- dest == si & ret[ids] == PROC_NEVER; ret[ids[r]] <- t
+      bk <- 1L + (t > ih[1]) + (t > ih[2]); rcv <- rcv + tabulate(dk[lv] + B * (RID[[k]][slot] - 1L) + B * nR * (bk - 1L), B * nR * 3L) }
+    age <- age + 1L; age[mv] <- 0L; st <- st_new
+    q <- match(t, ih); if (!is.na(q)) { st_at[, q] <- st; nm_at[, q] <- nm } }
+  rc <- array(rcv, c(B, nR, 3L)); rc[, , 2] <- rc[, , 1] + rc[, , 2]; rc[, , 3] <- rc[, , 2] + rc[, , 3]   # cumulative over the horizons
+  list(B = B, n = n, N = N, dr = dr, ih = ih, o = o, st_at = st_at, nm_at = nm_at, fx = fx, fd = fd, FE = FE, ret = ret, rc = rc) }
+
+# default reducer: counts of stands per draw (all integer; divide by n for proportions), horizons 10 / 25 / 50 y as the last dimension; it does not define any row's quantity.
+#   occ (B x 13 x 3): state at the horizon; stay (B x 3): not yet left the start state (first stay); fexit (B x 13 x 3): first move done by the horizon and its destination; fe (B x 13 x 3): has entered the state (start state: all);
+#   ret (B x 3): first return to the start state done; nge1, nge2 (B x 3): at least 1 / 2 moves; nmove (B x 3): total number of moves; route (B x 90 x 3): moves per route (order of m$modelled).
+reduce_counts <- function(rec) { B <- rec$B; dr <- rec$dr; ih <- rec$ih; cnt <- function(drv, cat, ncat) matrix(tabulate(drv + B * (cat - 1L), B * ncat), B, ncat)
+  occ <- fexit <- fe <- array(0L, c(B, nS, 3)); stay <- ret <- nge1 <- nge2 <- nmove <- matrix(0L, B, 3)
+  for (i in 1:3) { occ[, , i] <- cnt(dr, rec$st_at[, i], nS); w <- rec$fx <= ih[i]; fexit[, , i] <- cnt(dr[w], rec$fd[w], nS); stay[, i] <- tabulate(dr[!w], B)
+    for (j in seq_len(nS)) fe[, j, i] <- tabulate(dr[rec$FE[, j] <= ih[i]], B)
+    ret[, i] <- tabulate(dr[rec$ret <= ih[i]], B); nge1[, i] <- tabulate(dr[rec$nm_at[, i] >= 1L], B); nge2[, i] <- tabulate(dr[rec$nm_at[, i] >= 2L], B); nmove[, i] <- as.integer(rowsum(rec$nm_at[, i], dr)) }
+  list(occ = occ, stay = stay, fexit = fexit, fe = fe, ret = ret, nge1 = nge1, nge2 = nge2, nmove = nmove, route = rec$rc) }
+
+# bind the first dimension (draws) of a list of matrices / 3-d arrays
+proc_cat1 <- function(L) { d <- dim(L[[1]]); if (length(d) == 2L) return(do.call(rbind, L))
+  out <- array(L[[1]][1], c(sum(vapply(L, function(x) dim(x)[1], 1L)), d[2], d[3])); r0 <- 0L; for (x in L) { k <- dim(x)[1]; out[r0 + seq_len(k), , ] <- x; r0 <- r0 + k }; out }
+
+# proc_run: one scenario, the start states `starts`, n stands per parameter row, rows of load_model() (default all: row 1 = point estimate, then the draws), blocks of `block` rows in parallel (mclapply). Runs end to end (no chunking, no cache).
+# reduce = a function of the per-stand records of proc_sim (default reduce_counts; reduce = identity returns the records, small runs only). Returns list(res = list by start state of the reduced results, rows concatenated over blocks in the order of `rows`;
+# settings; seconds).
+proc_run <- function(m, scn = proc_scn(), n = 1000L, rows = NULL, h = 0.1, seed = 20261118L, block = 25L, cores = max(1L, min(parallel::detectCores() - 1L, 6L)), starts = ORDER, reduce = reduce_counts) {
+  t0 <- Sys.time(); if (is.null(rows)) rows <- seq_len(nrow(m$PAR[[1]])); ch <- split(rows, ceiling(seq_along(rows) / block)); stopifnot(all(starts %in% ORDER))
+  task <- function(b) try({ tab <- proc_tables(m, ch[[b]], scn, h)
+    lapply(setNames(starts, starts), function(o) reduce(proc_sim(tab, m, o, n, h, seed = as.integer((seed + 7919 * b + 104729 * match(o, ORDER)) %% 2147483647)))) }, silent = TRUE)
+  R1 <- parallel::mclapply(seq_along(ch), task, mc.cores = max(1L, min(cores, length(ch))), mc.preschedule = FALSE)
+  bad <- vapply(R1, function(x) inherits(x, "try-error") || !is.list(x), TRUE); if (any(bad)) stop("proc_run: block failed: ", R1[bad][[1]])
+  res <- lapply(setNames(starts, starts), function(o) { z <- lapply(R1, `[[`, o); if (!is.list(z[[1]])) return(z)
+    setNames(lapply(names(z[[1]]), function(nm) proc_cat1(lapply(z, `[[`, nm))), names(z[[1]])) })
+  list(res = res, settings = list(n = n, h = h, seed = seed, block = block, rows = rows, scn = scn), seconds = as.numeric(difftime(Sys.time(), t0, units = "secs"))) }
