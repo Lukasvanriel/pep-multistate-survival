@@ -7,7 +7,7 @@
 #   4_01_matrix_group_{thermal,tolerance}_reference    same for start groups (median over the group's start states) and destination groups
 #   4_01_effect_matrix_state               GDD -1 / +1 SD minus reference (percentage points, median over draws; bold = 95% interval excludes 0; values below 0.5 in size not printed)
 #   4_01_effect_matrix_group_{thermal,tolerance}       same for groups
-#   4_01_evolution_{reference,gdd_m1,gdd_p1}    share of stands in each state every 5 y from 0 to 50 y, one panel per start state, point estimate (sums to 1), colours = thermal group of the state
+#   4_01_evolution_{reference,gdd_m1,gdd_p1}    share of stands in each state every 5 y from 0 to 50 y, one panel per start state, point estimate (sums to 1), one colour per state (palette PAL of R/13_fig_helpers.R, copied), regen on top, legend on the right
 # Checks (stop otherwise): `occ_t` at 10 / 25 / 50 y equals `occ` (point row); the stack sums to 1 at every time; matrix values equal the CSV tables.
 # ==============================================================================
 suppressPackageStartupMessages({ library(data.table); library(ggplot2); library(here) })
@@ -15,6 +15,8 @@ source(here::here("R", "analysis", "engine.R")); source(here::here("R", "00_grou
 OUT <- file.path(RUN_OUT_DIR, "analysis", "4_process"); SIM <- file.path(OUT, "sim"); FD <- file.path(OUT, "4_01_figures"); dir.create(FD, showWarnings = FALSE)
 lab <- function(x) gsub("_", " ", x)
 theme_set(theme_bw(base_size = 9) + theme(panel.grid.minor = element_blank(), strip.background = element_rect(fill = "grey95")))
+PAL <- c(regen = "#777777", jack_pine = "#9E9A2B", white_spruce = "#6BAED6", black_spruce = "#08306B", fir = "#238B45", white_birch = "#A6761D", trembling_aspen = "#FD8D3C", other_pioneer = "#E6B800",
+         yellow_birch = "#E7298A", red_maple = "#CB181D", sugar_maple = "#7A0177", cedar = "#66C2A4", other_temperate = "#9E9AC8")   # state colours of R/13_fig_helpers.R (copied; old scripts are read-only references)
 GCOL <- c(boreal = "#08306B", pioneer = "#E6B800", regen = "#777777", temperate = "#B2182B")
 HL <- c(`10` = "After 10 years", `25` = "After 25 years", `50` = "After 50 years"); SL <- c(gdd_m1 = "GDD -1 SD", gdd_p1 = "GDD +1 SD")
 sv <- function(p, nm, w, h) { cat("figure", nm, "\n"); ggsave(file.path(FD, paste0(nm, ".png")), p, width = w, height = h, dpi = 150); ggsave(file.path(FD, paste0(nm, ".pdf")), p, width = w, height = h, device = grDevices::cairo_pdf) }
@@ -50,10 +52,9 @@ for (s in c("reference", "gdd_m1", "gdd_p1")) { x <- readRDS(file.path(SIM, spri
     m <- cbind(`0` = tabulate(match(o, ORDER), nS) * n, ot[1, , ]) / n; EV[[length(EV) + 1L]] <- data.table(scenario = s, start = o, dest = rep(ORDER, ncol(m)), t = rep(c(0, TT), each = nS), p = as.vector(m)) } }
 EV <- rbindlist(EV); stopifnot(abs(EV[, sum(p), by = .(scenario, start, t)]$V1 - 1) < 1e-12)
 chk <- merge(EV[t == 50 & scenario == "reference", .(start, dest, p)], st[scenario == "reference" & horizon == 50, .(start, dest, point)], by = c("start", "dest")); stopifnot(max(abs(chk$p - chk$point)) < 1e-12)
-EV[, `:=`(dest = factor(dest, rev(ORDER)), g = factor(GRP[as.character(dest)], names(GCOL)), panel = factor(paste("From:", lab(start)), paste("From:", lab(ORDER))))]
-fillv <- setNames(GCOL[GRP[ORDER]], ORDER)
-LEG <- vapply(names(GCOL), function(g) ORDER[GRP[ORDER] == g][1], "")   # one state per thermal group, in the order of GCOL: its key shows the group colour
-for (s in c("reference", "gdd_m1", "gdd_p1")) sv(ggplot(EV[scenario == s], aes(t, 100 * p, fill = dest, group = dest)) + geom_area(colour = "white", linewidth = 0.12, outline.type = "lower") +
-   scale_fill_manual(values = fillv, breaks = unname(LEG), labels = names(LEG), name = NULL) + facet_wrap(~panel, ncol = 4) + scale_x_continuous(breaks = c(0, 25, 50)) +
-   labs(x = "Time (years)", y = "Stands (%)") + theme(legend.position = "bottom", panel.grid = element_blank()), sprintf("4_01_evolution_%s", s), 11, 9.5)
+stopifnot(setequal(names(PAL), ORDER))
+EV[, `:=`(dest = factor(dest, ORDER), panel = factor(lab(start), lab(ORDER)))]
+for (s in c("reference", "gdd_m1", "gdd_p1")) sv(ggplot(EV[scenario == s], aes(t, p, fill = dest, group = dest)) + geom_area(colour = "white", linewidth = 0.1, outline.type = "lower") +
+   scale_fill_manual(values = PAL, labels = lab(ORDER), name = "State at time t", guide = guide_legend(reverse = FALSE)) + facet_wrap(~panel, ncol = 5) + scale_x_continuous(breaks = c(0, 25, 50), expand = expansion(mult = c(0.04, 0.05))) +
+   scale_y_continuous(labels = scales::percent, expand = c(0, 0)) + labs(x = "Years since the start", y = "Share of stands") + theme(legend.position = "right", panel.grid.minor = element_blank()), sprintf("4_01_evolution_%s", s), 16, 9.5)
 cat("figures:", length(list.files(FD, "png$")), "png in", FD, "\n")
