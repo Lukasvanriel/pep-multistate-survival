@@ -7,6 +7,8 @@
 #   4_02_path_<type>                        path split of P_ii(t): never left / left and came back / in another state, share of stands (point estimate); one panel per start state, rows = 10 / 25 / 50 y,
 #                                           bars = undisturbed and d = 0 / 10 / 25 / 40 y (4 figures)
 #   4_02_evolution_<type>_d<d>              share of stands in each state every 5 y, one panel per start state, point estimate, one colour per state (as 4_01_evolution; 16 figures)
+#   4_02_effect_matrix_group_{thermal,tolerance}_<type>   same for start groups (median over the group's start states) x destination groups; rows = 10 / 25 / 50 y, panels = d (8 figures)
+#   4_02_path_group_{thermal,tolerance}_<type>            path split for start groups (median per component, so a bar need not sum to 100%), as the state figure (8 figures)
 # Checks (stop otherwise): `occ_t` at 10 / 25 / 50 y equals `occ` (point row) and the stack sums to 1 at every time; path-figure values equal the 4_02 CSV tables and each bar sums to 1.
 # ==============================================================================
 suppressPackageStartupMessages({ library(data.table); library(ggplot2); library(here) })
@@ -49,4 +51,17 @@ for (tp_ in DT) for (d in DV) { x <- readRDS(file.path(SIM, sprintf("sim_disturb
   sv(ggplot(EV, aes(t, p, fill = dest, group = dest)) + geom_area(colour = "white", linewidth = 0.1, outline.type = "lower") + scale_fill_manual(values = PAL, labels = lab(ORDER), name = "State at time t") +
      facet_wrap(~panel, ncol = 5) + scale_x_continuous(breaks = c(0, 25, 50), expand = expansion(mult = c(0.04, 0.05))) + scale_y_continuous(labels = scales::percent, expand = c(0, 0)) +
      labs(x = "Years since the start", y = "Share of stands", title = sprintf("%s, %d years after the event at the start", TL[[tp_]], d)) + theme(legend.position = "right", panel.grid.minor = element_blank()), sprintf("4_02_evolution_%s_d%d", tp_, d), 16, 9.5) }
+# ---- groups (as row 1: start group = median over its start states, destination = sum over its states) --------------------------------------------------------------------
+gd <- fread(file.path(OUT, "4_02_diff_by_group.csv")); gp <- fread(file.path(OUT, "4_02_path_by_group.csv"))
+GL <- list(thermal = c("boreal", "pioneer", "temperate", "regen"), tolerance = c("intolerant", "intermediate", "tolerant", "other_temperate", "regen")); SGL <- list(thermal = GL$thermal, tolerance = GL$tolerance[1:3])
+for (g in names(GL)) { limg <- max(abs(gd[grouping == g]$median))
+  for (tp_ in DT) { b <- gd[grouping == g & type == tp_][, `:=`(excl = lo > 0 | hi < 0, o = factor(lab(start_group), rev(lab(SGL[[g]]))), dd = factor(lab(dest_group), lab(GL[[g]])), pn = DL(d), hz = factor(sprintf("After %d years", horizon), sprintf("After %d years", c(10, 25, 50))))]
+    sv(ggplot(b, aes(dd, o, fill = median)) + geom_tile(colour = "white") + geom_text(aes(label = pct(median), fontface = ifelse(excl, "bold", "plain"), colour = abs(median) > 0.6 * limg), size = 3, show.legend = FALSE) +
+       scale_colour_manual(values = c(`TRUE` = "white", `FALSE` = "black")) + scale_fill_gradient2(low = "#2166ac", mid = "white", high = "#b2182b", limits = c(-limg, limg), name = "Change (percentage points)") +
+       facet_grid(hz ~ pn) + labs(x = "To", y = "From", title = sprintf("%s: compared with no disturbance", TL[[tp_]])) + MTH + theme(axis.text.x = element_text(angle = 0, hjust = 0.5)), sprintf("4_02_effect_matrix_group_%s_%s", g, tp_), 11, 6.5)
+    q <- rbind(unique(gp[grouping == g & type == tp_ & d == 0, .(start_group, component, horizon, v = ref_point, bar = "none")]), gp[grouping == g & type == tp_, .(start_group, component, horizon, v = point, bar = sprintf("%d", d))])
+    q[, `:=`(comp = factor(CL[component], rev(CL)), bar = factor(bar, BL), pn = factor(lab(start_group), lab(SGL[[g]])), hz = factor(sprintf("After %d years", horizon), sprintf("After %d years", c(10, 25, 50))))]
+    sv(ggplot(q, aes(bar, v, fill = comp)) + geom_col(width = 0.85, colour = "white", linewidth = 0.1) + scale_fill_manual(values = setNames(CC, CL[names(CC)]), name = NULL, breaks = unname(CL)) +
+       scale_y_continuous(labels = scales::percent, expand = c(0, 0)) + facet_grid(hz ~ pn) + labs(x = "Years since the disturbance (none = undisturbed)", y = "Share of stands", title = sprintf("%s: where stands starting in each group are", TL[[tp_]]), caption = "Group values are medians over the start states of the group.") +
+       theme(legend.position = "bottom", panel.grid = element_blank()), sprintf("4_02_path_group_%s_%s", g, tp_), if (g == "thermal") 9 else 8, 6.5) } }
 cat("figures:", length(list.files(FD, "png$")), "png in", FD, "\n")
