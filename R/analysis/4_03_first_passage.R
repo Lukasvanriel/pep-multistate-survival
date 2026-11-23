@@ -19,14 +19,24 @@
 #   field); start-group medians equal a second code path.
 # Comparison with the old set C (R/17_figures_C.R, C3: first passage into single states, absorbing, 50 y only, undisturbed, GDD -1 / 0 / +1, 1-y steps, 100 draws; figures/C/C3_first_passage_50y_gdd{-1,+0,+1}.csv):
 #   the only group that is one state is regen (thermal group regen = state regen): point F at 50 y, 12 start states x 3 scenarios, REPORTED not tested (4_03_compare_C3*.csv; z = difference / binomial SE at the C3 value).
+# Timing (Lukas 23 Nov, R3.2 option B): median time of first entry among the stands that entered within 50 y = the time at which F reaches F(50) / 2, read from the 5-y curve `gfe_t` (0, 5, ..., 50 y) by linear
+#   interpolation (resolution 5 y; per-stand times are not saved), per draw; cells with F(50) below 0.05 (median over draws) are flagged `reportable = 0` and not shown in figures; stands entering after 50 y are not counted.
+#   Start group = median over the group's start states per draw (members with F(50) = 0 left out). Differences GDD -1 / +1 minus reference in years, paired per draw. Outputs 4_03_timing_{by_state,by_group,diff_by_state,diff_by_group}.csv.
+#   The Monte Carlo error of the time is not quantified (the interval over draws contains it).
+# Disturbance (Lukas 23 Nov; plan Step 3 design (4) extended for row 3): F after one disturbance event at the start (fire / pest / harv_light / harv_heavy, d = 0 / 10 / 25 / 40) from set `disturbance` (GDD 0), and with the GDD
+#   interaction from set `disturbance_gdd` (GDD -1 / +1), exactly as in row 2 (4_02_disturbance.R): disturbed minus undisturbed F (pp), undisturbed / disturbed GDD effect, interaction, joint effect; state and start-group tables;
+#   no timing for the disturbance scenarios. Outputs 4_03_dist_{by_state,by_group,diff_by_state,diff_by_group}.csv, 4_03_gddx_{by_state,by_group}.csv, 4_03_gddx_mc_summary.csv. Checks as for the reference files, plus the pairing
+#   identities of row 2 (joint = disturbance effect at GDD 0 + disturbed GDD effect; at GDD 0 the disturbed GDD effect and the interaction are 0).
+# Test runs: environment variables P4_TEST_DIR (reads <dir>/sim, writes <dir>/out) and P4_NDRAW (draws in the test files); the real folders are untouched.
 # Outputs: data-output/<RUN_TAG>/analysis/4_process/4_03_*
 # ==============================================================================
 suppressPackageStartupMessages({ library(data.table); library(here) })
 source(here::here("R", "analysis", "engine.R")); source(here::here("R", "00_groups.R"))
-SIM <- file.path(RUN_OUT_DIR, "analysis", "4_process", "sim"); OUT <- file.path(RUN_OUT_DIR, "analysis", "4_process")
+TESTD <- Sys.getenv("P4_TEST_DIR"); TEST <- nzchar(TESTD)
+SIM <- if (TEST) file.path(TESTD, "sim") else file.path(RUN_OUT_DIR, "analysis", "4_process", "sim"); OUT <- if (TEST) file.path(TESTD, "out") else file.path(RUN_OUT_DIR, "analysis", "4_process"); dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 options(width = 200)
 HOR <- c("10", "25", "50"); SCN <- c(reference = "reference", gdd_m1 = "gdd_m1", gdd_p1 = "gdd_p1"); ZG <- c(reference = 0, gdd_m1 = -1, gdd_p1 = 1)
-ND <- 2000L; NR <- ND + 1L; DR <- 2:NR; NS <- length(ORDER)
+ND <- if (TEST) as.integer(Sys.getenv("P4_NDRAW")) else 2000L; NR <- ND + 1L; DR <- 2:NR; NS <- length(ORDER)
 CK <- list(); ck <- function(name, ok, detail = "") { CK[[length(CK) + 1L]] <<- data.table(check = name, ok = isTRUE(ok), detail = as.character(detail)); invisible(ok) }
 
 # ---- read -----------------------------------------------------------------------------------------------------------------------------------------------------
@@ -96,12 +106,95 @@ T_group <- rbindlist(LG); D_group <- rbindlist(LGD)
 ck("group tables: thermal 4 x 3 + tolerance 3 x 2 cells x 3 horizons x 3 scenarios", nrow(T_group) == (4L * 3L + 3L * 2L) * 3L * 3L, nrow(T_group))
 ck("single-state start group (regen): thermal start-group value equals the state value", max(abs(GV[["thermal|regen|boreal|50|reference"]]$v - F[, "regen", "thermal: boreal", "50", "reference"])) < 1e-12)
 
+
+# ---- timing: median time of first entry among the stands that entered within 50 y, from the 5-y curve ---------------------------------------------------------------------
+T0 <- c(0, seq(5, 50, 5))
+tmed <- function(cnt) { p <- cbind(0, cnt) / N; h <- p[, 11] / 2; out <- rep(NA_real_, nrow(p)); ok <- h > 0
+  if (any(ok)) { k <- max.col(p >= h, ties.method = "first"); r <- seq_len(nrow(p)); k0 <- pmax(k - 1L, 1L); out[ok] <- (T0[k0] + (h - p[cbind(r, k0)]) / (p[cbind(r, k)] - p[cbind(r, k0)]) * (T0[k] - T0[k0]))[ok] }
+  out }
+c1 <- matrix(seq(40, 400, by = 40), 1); c2 <- matrix(c(0, rep(100, 9)), 1)
+ck("timing function: linear curve F = 0.4 t / 50 gives 25 y; a curve jumping to 0.1 between 5 and 10 y gives 7.5 y; no entry gives NA", isTRUE(all.equal(tmed(c1), 25)) && isTRUE(all.equal(tmed(c2), 7.5)) && is.na(tmed(matrix(0, 1, 10))))
+TM <- array(NA_real_, c(NR, NS, 7L, 3L), dimnames = list(NULL, ORDER, GN, names(SCN))); okap <- TRUE
+for (s in names(SCN)) for (st in ORDER) for (q in GN[!INS[st, ]]) { g <- rd[[s]]$res[[st]]$gfe_t[, q, ]; TM[, st, q, s] <- tmed(g)
+  p <- c(0, g[1, ] / N); if (p[11] > 0) okap <- okap && abs(approx(p, T0, xout = p[11] / 2, ties = min)$y - TM[1, st, q, s]) < 1e-9 }
+ck("timing: point row equals a second code path (stats::approx on the point curve), every cell", okap)
+MASK <- array(rep(as.vector(!INS), each = NR), c(NR, NS, 7L))
+ck("timing: times within (0, 50] y, and defined exactly where F(50) > 0 (every draw, cell outside the start group, three scenarios)", all(vapply(names(SCN), function(s) { v <- TM[, , , s]; all(v[MASK & !is.na(v)] > 0 & v[MASK & !is.na(v)] <= 50) && all(((F[, , , "50", s] > 0) == !is.na(v))[MASK]) }, logical(1))))
+tsum <- function(v, f50) { x <- v[DR]; f <- f50[DR]; if (all(is.na(x))) return(c(point = v[1], median = NA, lo = NA, hi = NA, n_draws_defined = 0, F50_median = median(f), reportable = 0))
+  c(point = v[1], median = median(x, na.rm = TRUE), lo = unname(quantile(x, .025, na.rm = TRUE)), hi = unname(quantile(x, .975, na.rm = TRUE)), n_draws_defined = sum(!is.na(x)), F50_median = median(f), reportable = as.numeric(median(f) >= 0.05)) }
+LT <- list(); LTD <- list()
+for (s in names(SCN)) for (st in ORDER) for (q in GN[!INS[st, ]]) LT[[length(LT) + 1L]] <- c(list(scenario = s, start = st, grouping = GT[match(q, GN)], target = GL[match(q, GN)]), as.list(tsum(TM[, st, q, s], F[, st, q, "50", s])))
+for (s in c("gdd_m1", "gdd_p1")) for (st in ORDER) for (q in GN[!INS[st, ]]) { a <- TM[, st, q, s]; b <- TM[, st, q, "reference"]; d <- a - b; fa <- median(F[DR, st, q, "50", s]); fb <- median(F[DR, st, q, "50", "reference"])
+  r <- tsum(d, pmin(F[, st, q, "50", s], F[, st, q, "50", "reference"])); r[["reportable"]] <- as.numeric(fa >= 0.05 && fb >= 0.05); LTD[[length(LTD) + 1L]] <- c(list(scenario = s, start = st, grouping = GT[match(q, GN)], target = GL[match(q, GN)]), as.list(r)) }
+TT_state <- rbindlist(LT); TD_state <- rbindlist(LTD)
+LTG <- list(); LTGD <- list(); gtm <- function(M) { v <- apply(M, 1, function(z) if (all(is.na(z))) NA_real_ else median(z, na.rm = TRUE)); v }
+for (gt in names(SG)) for (sg in names(SG[[gt]])) for (tg in setdiff(names(SG[[gt]]), sg)) { q <- paste0(gt, ": ", tg); ms <- SG[[gt]][[sg]]
+  vs <- lapply(names(SCN), function(s) gtm(matrix(TM[, ms, q, s], nrow = NR))); names(vs) <- names(SCN); fs <- lapply(names(SCN), function(s) GV[[paste(gt, sg, tg, "50", s, sep = "|")]]$v); names(fs) <- names(SCN)
+  for (s in names(SCN)) LTG[[length(LTG) + 1L]] <- c(list(scenario = s, grouping = gt, start_group = sg, n_start_states = length(ms), target = tg), as.list(tsum(vs[[s]], fs[[s]])))
+  for (s in c("gdd_m1", "gdd_p1")) { r <- tsum(vs[[s]] - vs$reference, pmin(fs[[s]], fs$reference)); r[["reportable"]] <- as.numeric(median(fs[[s]][DR]) >= 0.05 && median(fs$reference[DR]) >= 0.05)
+    LTGD[[length(LTGD) + 1L]] <- c(list(scenario = s, grouping = gt, start_group = sg, n_start_states = length(ms), target = tg), as.list(r)) } }
+TT_group <- rbindlist(LTG); TD_group <- rbindlist(LTGD)
+ck("timing tables: 3 scenarios x cells (state), x 18 cells (group); differences 2 scenarios", nrow(TT_state) == 3L * sum(!INS) && nrow(TD_state) == 2L * sum(!INS) && nrow(TT_group) == 3L * 18L && nrow(TD_group) == 2L * 18L)
+
 # ---- comparison with the old set C (reported, not tested): target regen, 50 y ---------------------------------------------------------------------------------
 C3F <- c(reference = "C3_first_passage_50y_gdd+0.csv", gdd_m1 = "C3_first_passage_50y_gdd-1.csv", gdd_p1 = "C3_first_passage_50y_gdd+1.csv")
 c3 <- rbindlist(lapply(names(C3F), function(s) { x <- fread(file.path(FIG_DIR, "C", C3F[[s]])); stopifnot(all(x$t == 50), all(x$zg == ZG[[s]])); x[target == "regen", .(scenario = s, start, c3 = est)] }))
 CMP <- merge(c3, T_state[grouping == "thermal" & target == "regen" & horizon == 50, .(scenario, start, sim = point)], by = c("scenario", "start")); stopifnot(nrow(CMP) == 3L * 12L, setequal(CMP$start, setdiff(ORDER, "regen")))
 CMP[, `:=`(diff = sim - c3, se_c3 = sqrt(c3 * (1 - c3) / N))][, z := ifelse(se_c3 > 0, diff / se_c3, ifelse(diff == 0, 0, NA_real_))]
 CMPS <- CMP[, .(max_abs_diff = max(abs(diff)), median_abs_diff = median(abs(diff)), mean_diff = mean(diff), max_abs_z = max(abs(z), na.rm = TRUE), n_abs_z_gt_3 = sum(abs(z) > 3, na.rm = TRUE), n_cells = .N), by = scenario]
+
+
+# ---- disturbance scenarios (row 2 design applied to F): set `disturbance` (GDD 0) and `disturbance_gdd` (GDD -1 / +1) ------------------------------------------------------------
+DT4 <- c("fire", "pest", "harv_light", "harv_heavy"); DV <- c(0, 10, 25, 40); GS <- c(m1 = -1, p1 = 1)
+DIDS <- as.vector(t(outer(DT4, DV, function(a, b) sprintf("%s_d%d", a, b)))); XIDS <- as.vector(outer(DIDS, names(GS), function(a, b) sprintf("%s_g%s", a, b)))
+manD <- fread(file.path(SIM, "sim_disturbance_manifest.csv")); manX <- fread(file.path(SIM, "sim_disturbance_gdd_manifest.csv"))
+ck("manifests: disturbance 16 scenarios and disturbance_gdd 32 scenarios (GDD -1 / +1), n_draw, n_stands as the reference, CMI = soil = 0", nrow(manD) == 16L && setequal(manD$scenario, DIDS) && all(manD$n_draw == ND & manD$n_stands == N & manD$zg == 0 & manD$zc == 0 & manD$zs == 0) &&
+   nrow(manX) == 32L && setequal(manX$scenario, XIDS) && all(manX$n_draw == ND & manX$n_stands == N & manX$zc == 0 & manX$zs == 0) && all(manX$zg == GS[sub("^.*_g", "", manX$scenario)]))
+Fget <- function(x) { Fa <- array(NA_real_, c(NR, NS, 7L, 3L), dimnames = list(NULL, ORDER, GN, HOR)); ok <- c(dim = TRUE, ins = TRUE, mono = TRUE, tcons = TRUE, fex = TRUE, occ = TRUE)
+  for (st in ORDER) { r <- x$res[[st]]; g <- r$gfe
+    ok[["dim"]] <- ok[["dim"]] && identical(dim(g), c(NR, 7L, 3L)) && identical(dimnames(g)[[2]], GN) && identical(dimnames(g)[[3]], HOR); Fa[, st, , ] <- g / N
+    ok[["ins"]] <- ok[["ins"]] && all(g[, INS[st, ], ] == N); ok[["mono"]] <- ok[["mono"]] && all(g[, , 2] >= g[, , 1]) && all(g[, , 3] >= g[, , 2])
+    ok[["tcons"]] <- ok[["tcons"]] && all(r$gfe_t[, , c("10", "25", "50")] == g) && all(r$gfe_t[, , -1] >= r$gfe_t[, , -10])
+    for (q in GN[!INS[st, ]]) { mem <- GRPS[[q]]; fx <- apply(r$fexit[, mem, , drop = FALSE], c(1, 3), sum); oc <- apply(r$occ[, mem, , drop = FALSE], c(1, 3), sum); ok[["fex"]] <- ok[["fex"]] && all(g[, q, ] >= fx); ok[["occ"]] <- ok[["occ"]] && all(g[, q, ] >= oc) } }
+  list(F = Fa, ok = ok) }
+KEYS <- rbindlist(lapply(names(SG), function(gt) rbindlist(lapply(names(SG[[gt]]), function(sg) rbindlist(lapply(setdiff(names(SG[[gt]]), sg), function(tg) data.table(gt = gt, sg = sg, tg = tg, h = HOR)))))))[, key := paste(gt, sg, tg, h, sep = "|")]
+grpF <- function(Fa) { L <- lapply(seq_len(nrow(KEYS)), function(i) { V <- matrix(Fa[, SG[[KEYS$gt[i]]][[KEYS$sg[i]]], paste0(KEYS$gt[i], ": ", KEYS$tg[i]), KEYS$h[i]], nrow = NR); r <- medse(V, bse(V)); medok <<- medok && max(abs(r$v - apply(V, 1, median))) < 1e-12; r }); names(L) <- KEYS$key; L }
+FR <- F[, , , , "reference"]; GR <- grpF(FR); UGF <- lapply(c(m1 = "gdd_m1", p1 = "gdd_p1"), function(sn) list(Fa = F[, , , , sn], G = grpF(F[, , , , sn])))
+ID1 <- 0; ID2 <- 0; Z0 <- 0
+e4 <- function(ya, yb, yc, yr, chk = TRUE) { f <- function(v, ...) { sq <- sqrt(Reduce(`+`, lapply(list(...), function(z) z^2))); diffsum(100 * v, 100 * sq) }
+  und <- yc$v - yr$v; dis <- ya$v - yb$v; int <- dis - und; jnt <- ya$v - yr$v
+  if (chk) { ID1 <<- max(ID1, max(abs(100 * (jnt - (yb$v - yr$v) - dis)))); ID2 <<- max(ID2, max(abs(100 * (und + int - dis)))); z0 <- e4(yb, yb, yr, yr, chk = FALSE)$raw; Z0 <<- max(Z0, max(abs(100 * unlist(z0)))) }
+  list(undisturbed_gdd_effect = f(und, yc$se, yr$se), disturbed_gdd_effect = f(dis, ya$se, yb$se), interaction = f(int, ya$se, yb$se, yc$se, yr$se), joint_effect = f(jnt, ya$se, yr$se), raw = list(und = und, dis = dis, int = int)) }
+QN <- c("undisturbed_gdd_effect", "disturbed_gdd_effect", "interaction", "joint_effect"); push <- function(L, e, ...) { for (q in QN) L[[length(L) + 1L]] <- c(list(...), list(quantity = q), as.list(e[[q]])); L }
+Y <- function(v) list(v = v, se = bse(v)); FOK <- list()
+DVs <- list(); DDs <- list(); DVg <- list(); DDg <- list(); XS <- list(); XG <- list()
+for (id in DIDS) { x <- readRDS(file.path(SIM, sprintf("sim_disturbance_%s.rds", id))); mi <- manD[scenario == id]; typ <- mi$dist; dd <- mi$d
+  ck(sprintf("%s: file settings (n, draws, seed, block, rows, starts, type, d, zg = zc = zs = 0) as the manifest and the reference", id), x$settings$n == N && x$settings$n_draw == ND && identical(x$settings$seed, rd$reference$settings$seed) && x$settings$block == rd$reference$settings$block &&
+     identical(as.integer(x$settings$rows), 1:NR) && identical(x$settings$starts, ORDER) && x$settings$scn$dist == typ && x$settings$scn$d == dd && x$settings$scn$zg == 0 && x$settings$scn$zc == 0 && x$settings$scn$zs == 0 && all(c("gfe", "gfe_t", "fexit", "occ") %in% names(x$res$regen)))
+  fo <- Fget(x); FOK[[id]] <- fo$ok; gD <- grpF(fo$F)
+  for (st in ORDER) for (q in GN[!INS[st, ]]) for (h in HOR) { p <- fo$F[, st, q, h]; b <- FR[, st, q, h]; cn <- list(type = typ, d = dd, start = st, grouping = GT[match(q, GN)], target = GL[match(q, GN)], horizon = as.integer(h))
+    DVs[[length(DVs) + 1L]] <- c(cn, as.list(cellsum(p, bse(p)))); DDs[[length(DDs) + 1L]] <- c(cn, as.list(diffsum(100 * (p - b), 100 * sqrt(bse(p)^2 + bse(b)^2)))) }
+  for (i in seq_len(nrow(KEYS))) { u <- gD[[KEYS$key[i]]]; v <- GR[[KEYS$key[i]]]; cn <- list(grouping = KEYS$gt[i], type = typ, d = dd, start_group = KEYS$sg[i], n_start_states = length(SG[[KEYS$gt[i]]][[KEYS$sg[i]]]), target = KEYS$tg[i], horizon = as.integer(KEYS$h[i]))
+    DVg[[length(DVg) + 1L]] <- c(cn, as.list(cellsum(u$v, u$se))); DDg[[length(DDg) + 1L]] <- c(cn, as.list(diffsum(100 * (u$v - v$v), 100 * sqrt(u$se^2 + v$se^2)))) }
+  for (gk in names(GS)) { idg <- sprintf("%s_g%s", id, gk); x2 <- readRDS(file.path(SIM, sprintf("sim_disturbance_gdd_%s.rds", idg))); gg <- GS[[gk]]
+    ck(sprintf("%s: file settings (n, draws, seed, block, rows, starts, type, d, zg = %g, zc = zs = 0) as the manifest and the reference", idg, gg), x2$settings$n == N && x2$settings$n_draw == ND && identical(x2$settings$seed, rd$reference$settings$seed) && x2$settings$block == rd$reference$settings$block &&
+       identical(as.integer(x2$settings$rows), 1:NR) && identical(x2$settings$starts, ORDER) && x2$settings$scn$dist == typ && x2$settings$scn$d == dd && x2$settings$scn$zg == gg && x2$settings$scn$zc == 0 && x2$settings$scn$zs == 0 && all(c("gfe", "gfe_t", "fexit", "occ") %in% names(x2$res$regen)))
+    fo2 <- Fget(x2); FOK[[idg]] <- fo2$ok; g2 <- grpF(fo2$F)
+    for (st in ORDER) for (q in GN[!INS[st, ]]) for (h in HOR) { e <- e4(Y(fo2$F[, st, q, h]), Y(fo$F[, st, q, h]), Y(UGF[[gk]]$Fa[, st, q, h]), Y(FR[, st, q, h])); XS <- push(XS, e, type = typ, d = dd, gdd = gg, start = st, grouping = GT[match(q, GN)], target = GL[match(q, GN)], horizon = as.integer(h)) }
+    for (i in seq_len(nrow(KEYS))) XG <- push(XG, e4(g2[[KEYS$key[i]]], gD[[KEYS$key[i]]], UGF[[gk]]$G[[KEYS$key[i]]], GR[[KEYS$key[i]]]), grouping = KEYS$gt[i], type = typ, d = dd, gdd = gg, start_group = KEYS$sg[i], n_start_states = length(SG[[KEYS$gt[i]]][[KEYS$sg[i]]]), target = KEYS$tg[i], horizon = as.integer(KEYS$h[i]))
+    rm(x2, fo2, g2) }
+  cat(id, "done\n"); rm(x, fo, gD) }
+FKM <- do.call(rbind, FOK); for (j in colnames(FKM)) ck(sprintf("all 48 disturbance files: %s", c(dim = "dimensions and dimnames of gfe", ins = "a start inside the group has F = 1 in every draw", mono = "F non-decreasing in the horizon", tcons = "gfe_t at 10 / 25 / 50 y equals gfe and is non-decreasing",
+  fex = "F >= share whose first move goes into the group (fexit)", occ = "F >= occupancy of the group's states (occ)")[[j]]), all(FKM[, j]))
+ck("start-group medians (all scenarios, including disturbance) equal a second code path (apply(median))", medok)
+ck("interaction: joint effect = disturbance effect at GDD 0 + disturbed GDD effect, and interaction = disturbed - undisturbed GDD effect, every draw and cell (state and group; max |difference| in pp)", max(ID1, ID2) < 1e-9, sprintf("max %.1e / %.1e pp", ID1, ID2))
+ck("interaction: at GDD 0 (the same scenario twice) the disturbed GDD effect and the interaction are exactly 0 (pairing sanity)", Z0 == 0, sprintf("max |value| %.1e pp", Z0))
+DV_state <- rbindlist(DVs); DD_state <- rbindlist(DDs); DV_group <- rbindlist(DVg); DD_group <- rbindlist(DDg); X_state <- rbindlist(XS); X_group <- rbindlist(XG)
+xj <- merge(X_state[quantity == "joint_effect", .(type, d, gdd, start, target, horizon, jp = point)], X_state[quantity == "disturbed_gdd_effect", .(type, d, gdd, start, target, horizon, dp = point)], by = c("type", "d", "gdd", "start", "target", "horizon"))
+xj <- merge(xj, DD_state[, .(type, d, start, target, horizon, ep = point)], by = c("type", "d", "start", "target", "horizon"), allow.cartesian = TRUE)
+ck("interaction: point row, joint - disturbed GDD effect equals the disturbance effect at GDD 0 of the table 4_03_dist_diff_by_state (independent code path; every cell, pp)", nrow(xj) == 32L * (sum(!INS) * 3L) && xj[, max(abs(jp - dp - ep))] < 1e-9, xj[, sprintf("max %.1e", max(abs(jp - dp - ep)))])
+ck("disturbance tables: sizes (state 16 x cells x 3 horizons; interaction 4 x 32 x cells x 3 horizons)", nrow(DV_state) == 16L * sum(!INS) * 3L && nrow(X_state) == 4L * 32L * sum(!INS) * 3L && nrow(DV_group) == 16L * nrow(KEYS) && nrow(X_group) == 4L * 32L * nrow(KEYS))
+XM <- rbind(X_state[, .(level = "state", n_cells = .N, max_mc_bound = max(mc_bound_max), median_mc_bound = median(mc_bound_median)), by = .(quantity, horizon)], X_group[, .(level = "start group", n_cells = .N, max_mc_bound = max(mc_bound_max), median_mc_bound = median(mc_bound_median)), by = .(quantity, horizon)])
 
 # ---- Monte Carlo summary --------------------------------------------------------------------------------------------------------------------------------------
 mcs <- function(D, lev) D[, .(level = lev, n_cells = .N, max_mc_se = max(mc_se_max), median_mc_se = median(mc_se_median), n_cells_F_ge_0.05 = sum(median >= .05),
@@ -116,4 +209,7 @@ if (!all(CKD$ok)) { print(CKD[ok == FALSE]); stop("4_03: a check failed (see 4_0
 fwrite(T_state, file.path(OUT, "4_03_first_passage_by_state.csv")); fwrite(D_state, file.path(OUT, "4_03_diff_by_state.csv"))
 fwrite(T_group, file.path(OUT, "4_03_first_passage_by_group.csv")); fwrite(D_group, file.path(OUT, "4_03_diff_by_group.csv"))
 fwrite(CMP, file.path(OUT, "4_03_compare_C3.csv")); fwrite(CMPS, file.path(OUT, "4_03_compare_C3_by_scenario.csv")); fwrite(MC, file.path(OUT, "4_03_mc_summary.csv")); fwrite(MCD, file.path(OUT, "4_03_mc_summary_diff.csv"))
+fwrite(TT_state, file.path(OUT, "4_03_timing_by_state.csv")); fwrite(TD_state, file.path(OUT, "4_03_timing_diff_by_state.csv")); fwrite(TT_group, file.path(OUT, "4_03_timing_by_group.csv")); fwrite(TD_group, file.path(OUT, "4_03_timing_diff_by_group.csv"))
+fwrite(DV_state, file.path(OUT, "4_03_dist_by_state.csv")); fwrite(DD_state, file.path(OUT, "4_03_dist_diff_by_state.csv")); fwrite(DV_group, file.path(OUT, "4_03_dist_by_group.csv")); fwrite(DD_group, file.path(OUT, "4_03_dist_diff_by_group.csv"))
+fwrite(X_state, file.path(OUT, "4_03_gddx_by_state.csv")); fwrite(X_group, file.path(OUT, "4_03_gddx_by_group.csv")); fwrite(XM, file.path(OUT, "4_03_gddx_mc_summary.csv"))
 cat("4_03 written:", nrow(CKD), "checks all ok\n"); print(CMPS)
