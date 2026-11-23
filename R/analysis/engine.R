@@ -18,11 +18,21 @@ gcol <- function(X, v) if (v %in% colnames(X)) X[, v] else rep(0, nrow(X))
 # alpha_nonpos: what to do with a drawn alpha <= 0 (a normal draw on the natural scale can fall below 0 where alpha's SD is large; alpha > 0 in the model):
 #   "stop" (default, as before) or "redraw" (Lukas, 18 Nov, row 2_01: the draws with alpha <= 0 are dropped and redrawn from the same normal; the stream of the
 #   other draws is unchanged; the number redrawn per transition is returned in n_redrawn).
-load_model <- function(n_draw = 100L, seed = 20261117L, alpha_nonpos = c("stop", "redraw")) {
+# Saved draw file (23 Nov, Lukas; plan Step 3 design (6)): seed 20261118 with alpha_nonpos = "redraw" and n_draw <= 2000 is read from this file (first n_draw draws), never generated:
+# generated draws differ between machines (eigenvector signs depend on the linear-algebra build), and every step must use the same draws. Other seeds are generated as before.
+DRAW_SEED <- 20261118L; DRAW_NMAX <- 2000L; DRAW_FILE <- file.path(RUN_OUT_DIR, "analysis", "draws", "draws_2000_seed20261118.rds")
+load_model <- function(n_draw = 100L, seed = 20261117L, alpha_nonpos = c("stop", "redraw"), .generate = FALSE) {   # .generate = TRUE: generate even for the saved-file seed; ONLY for R/analysis/4_00_draws_compare.R (never use the result in a step)
   alpha_nonpos <- match.arg(alpha_nonpos); n_redrawn <- integer(0)
   pooled <- fread(file.path(RESULTS_DIR, sprintf("pooled_%s_final.csv", RUN_TAG)))
   modelled <- unique(pooled$label); stopifnot(length(modelled) == 90L)
   trow <- data.table(label = modelled)[, c("from", "to") := tstrsplit(label, "->", fixed = TRUE)][]
+  if (seed == DRAW_SEED && !.generate && (n_draw > DRAW_NMAX || alpha_nonpos != "redraw")) stop(sprintf("load_model: seed %d is only available from the saved draw file with n_draw <= %d and alpha_nonpos = \"redraw\" (it is never regenerated)", DRAW_SEED, DRAW_NMAX))
+  if (seed == DRAW_SEED && !.generate) {   # saved draw file: the first n_draw draws (rows 2..n_draw + 1) and the point estimate (row 1); n_redrawn is the count over all 2,000 draws
+    if (!file.exists(DRAW_FILE)) stop(sprintf("load_model: saved draw file %s is missing; it must exist (written once in the VM, 23 Nov, never regenerated); do NOT regenerate the draws", DRAW_FILE))
+    dz <- readRDS(DRAW_FILE); stopifnot(identical(dz$seed, DRAW_SEED), identical(dz$n_draw, DRAW_NMAX), identical(dz$alpha_nonpos, "redraw"), identical(names(dz$PAR), modelled), identical(names(dz$n_redrawn), modelled))
+    PAR <- lapply(dz$PAR, function(X) X[seq_len(n_draw + 1L), , drop = FALSE]); stopifnot(all(vapply(PAR, function(X) nrow(X) == n_draw + 1L && all(X[, "alpha"] > 0), logical(1))))
+    EX <- lapply(S, function(o) { lb <- trow[from == o][order(match(to, ORDER)), label]; list(lb = lb, to = match(sub(".*->", "", lb), S)) }); names(EX) <- S
+    return(list(PAR = PAR, EX = EX, modelled = modelled, pooled = pooled, n_redrawn = dz$n_redrawn)) }
   cvl <- readRDS(file.path(RESULTS_DIR, sprintf("pooled_%s_final_cov.rds", RUN_TAG)))
   fv  <- fread(file.path(RESULTS_DIR, sprintf("fit_validity_%s.csv", RUN_TAG)))[used == TRUE, .(label, m)]
   mir <- rbindlist(lapply(file.path(FIT_DIR, sprintf(c("mi_raw_%s.csv", "mi_raw_redraw_%s.csv"), RUN_TAG)), function(f) if (file.exists(f)) fread(f)[, .(label, m, parameter, est)]))
