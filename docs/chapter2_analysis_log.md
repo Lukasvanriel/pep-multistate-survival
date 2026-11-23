@@ -1110,3 +1110,37 @@ Heavy harvest (d = time since disturbance at the start of the stay):
 - Red flag: the draws red flag of rows 1-3 (resolved by the rerun with the saved draw file). Routes are not exclusive (a stand can pass through several k), so joint probabilities and shares of different routes do not add up.
 - Caveat: only 3 time points (10 / 25 / 50 y) for the evolution figures; the share is noisy where few stands reach j (flagged below 5%); no figures for the share under disturbance or for the GDD interaction (tables only); returns are under-predicted about 2x (as row 2), which affects routes that pass through the start group again.
 - Commands (after the chain): `Rscript R/analysis/4_04_pathways.R`, then `Rscript R/analysis/4_04b_pathway_figures.R`.
+
+### Step 3: process / Balance point along GDD (row 5)   (2026-11-23)
+- Question: where along the GDD gradient does replacement between two groups balance?
+- Old work: none (new feature). Uses the first passage of row 3 along the set `gdd_gradient`.
+- Choices (plan, 22 Nov: R5.1-R5.5; no new choices): pairs boreal-temperate, boreal-pioneer, temperate-pioneer; F_A->B(t) with the group = median over its states per draw; balance where F_A->B(t) = F_B->A(t), t = 10 / 25 / 50 y; GDD = the multiples of 0.25 SD inside the observed plot-GDD range (grid read at run time by 4_00_simulate.R; GDD 0 and +-1 from `reference_gdd`); reported as the curve D(z) = F_A->B - F_B->A (pp) with its 95% interval over draws; balance point = crossing of 0, balance zone = where the interval includes 0.
+- Done (code only): `R/analysis/4_05_balance.R` -> `4_process/4_05_{F_by_state,F_by_group,curve,balance,checks}.csv` (`4_05_balance.csv`: crossings of the point and of the median curve, sign at both ends of the grid, zone, largest step between adjacent grid points); figures `R/analysis/4_05b_balance_figures.R` -> `4_process/4_05_figures/` (F curves, difference with balance zone, balance point against horizon).
+- Result: none yet. No balance number is given where D does not change sign in the observed range.
+- Not tested: parse-checked only; first run after the chain (needs `reference_gdd` and `gdd_gradient`).
+- Red flag: the draws red flag of rows 1-3. The grid of the existing `gdd_gradient` files on disk (-2.5 ... 2.5) is from an earlier run; the chain overwrites them.
+- Caveat: GDD effects beyond the range the model was fitted on are extrapolation where the plot range is exceeded (not the case by construction of the grid).
+- Commands: `Rscript R/analysis/4_05_balance.R`, `Rscript R/analysis/4_05b_balance_figures.R`.
+
+### Step 3: process / Number of moves and returns (row 6)   (2026-11-23)
+- Question: how dynamic and how cyclic are stands?
+- Old work: none (new feature); caveat from Step 1 row 9 (returns under-predicted about 2x).
+- Choices (plan, 22 Nov: R6.1-R6.3): E[N(t)], P(N >= 1), P(N >= 2) at 10 / 25 / 50 y; return = first return to the start state, any cycle, P(return by t); reference and GDD -1 / +1 SD (design (4)); start groups thermal and tolerance = median over the group's states per draw. No disturbance scenarios (plan design (4) has them only in row 2, extended to rows 3 and 4 on 23 Nov).
+- Done (code only): `R/analysis/4_06_moves.R` -> `4_process/4_06_{moves,diff}_by_{state,group}.csv`, mc summaries, checks (P_ge1 against 1 - stay/n and against the first moves, route counts sum to the total moves, orderings); figures `R/analysis/4_06b_moves_figures.R` -> `4_process/4_06_figures/`.
+- Result: none yet.
+- Not tested: parse-checked only; first run after the chain.
+- Red flag: the Monte Carlo error of E[N(t)] cannot be computed (the simulation saves the total number of moves, not its square per stand; the columns mc_* are NA; the interval over draws contains it). The probabilities have the binomial SE as in rows 1-4. Fixing it needs a per-stand sum of squares in `reduce_process` and a rerun of the simulation.
+- Caveat: P(return) is a lower bound (returns under-predicted about 2x).
+- Commands: `Rscript R/analysis/4_06_moves.R`, `Rscript R/analysis/4_06b_moves_figures.R`.
+
+### Step 3: process / Tolerance shift of moves (row 7)   (2026-11-23)
+- Question: which way does succession run?
+- Old work: none (new feature); scores `TOL_SCORE` (Niinemets & Valladares 2006) as in the brief.
+- Choices (plan, 22 Nov: R7.1 option A, R7.2 option A): jump sum J_i(t) = sum over routes (a -> b) of E[N_ab(t)] (s_b - s_a) at 10 / 25 / 50 y, with the route table; routes involving regen or other_temperate excluded, with their share of the expected moves per start state (`excluded_share`); reference and GDD -1 / +1 SD; start groups thermal and tolerance = median over the group's states per draw. Positive = towards more shade-tolerant states. The per-move shift (J divided by the scored moves, R7.2 option C) is not computed.
+- Done (code only): `R/analysis/4_07_tolerance_shift.R` -> `4_process/4_07_{shift,diff}_by_{state,group}.csv`, `4_07_route_by_state.csv` (E[N_r] and the contribution of every route), checks; figures `R/analysis/4_07b_tolerance_shift_figures.R` -> `4_process/4_07_figures/`.
+- Checks that matter: the route labels come from `load_model()$modelled`; the script tests that order (a route leaving the start state has at least as many moves as the first moves along it, `fexit`), that the route counts sum to the total moves, and J against a matrix-product code path.
+- Result: none yet.
+- Not tested: parse-checked only; first run after the chain.
+- Red flag: no Monte Carlo error for J and the route counts (same reason as row 6). The scores are fixed constants (intervals reflect the model draws only).
+- Caveat: the jump sum covers scored moves only; the disturbance route through regen is missing (excluded share reported).
+- Commands: `Rscript R/analysis/4_07_tolerance_shift.R`, `Rscript R/analysis/4_07b_tolerance_shift_figures.R` (run `4_06_moves.R` first: row 7 compares its expected moves with row 6).
