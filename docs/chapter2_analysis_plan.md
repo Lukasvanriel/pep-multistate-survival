@@ -117,6 +117,9 @@ Structure (redrawn 19 Nov): rows 1-5 describe each state at the reference stand 
 
 ## Step 4: the long run (each quantity along the full GDD gradient, per disturbance regime)
 
+**Step 4 design (in progress; decided so far, 23 Nov, Lukas).** (1) Undisturbed steady state: analytic, pi_i proportional to nu_i m_i from the full-stay destination shares and mean times of Step 2, computed at each GDD point; no simulation except the row 7 check. (2) Recurring regimes: simulated (long runs with disturbance events arriving at the regime's rates); the simulation saves what the rows need (long-run composition, composition over time for the convergence time, stays and moves per state); rows read the saved summaries, as in Step 3. (3) Time step of the Step 4 simulations: 1 y (at most one move per stand per step), because a steady state and a convergence time over centuries do not need finer resolution; accepted only if the row 7 check passes: the simulated undisturbed steady state equals the analytic one within Monte Carlo error at the checked GDD points; otherwise 0.5 y. (4) Model: the full fitted model, GDD x disturbance terms on wherever a disturbance is active (as Step 3). (5) Draws from the saved draw file; computed on Lukas's computer (brief). All other Step 4 choices: `docs/step4_open_choices.md` (to be written), then decided here.
+
+
 | Quantity | Theory | Question | Source | Status |
 |---|---|---|---|---|
 | Steady state | undisturbed: π_i = ν_i m_i / Σ_k ν_k m_k, ν = stationary distribution of the embedded chain (ν = ν p); under a recurring regime: second clock, computed by simulation | Where do the rates lead? | Brice Fig. 5 | |
