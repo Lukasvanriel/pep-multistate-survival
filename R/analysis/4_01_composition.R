@@ -20,6 +20,8 @@
 # Checks (written to 4_01_checks.csv; script stops if one fails): files and manifest as expected (n, draws, seed, scenario values, states); occupancy sums to n in every draw, start
 #   state, horizon and scenario; stay + first moves = n; never-left <= occupancy of the start state; P within [0, 1] and SE <= 0.5 / sqrt(n); first stay against Step 2
 #   (`3_01_stay_by_state.csv` reference, `3_06_scenarios/6a/6a_S_by_state.csv` GDD -1 / +1: point row |z| < 5; draw median within 4 SE of the difference of two independent medians, SE from both spreads and the count resolution, since the draws are not row-aligned with Steps 1-2); start-group medians recomputed by a second code path.
+# Comparison with the old set C (R/17_figures_C.R; figures/C/C1_occupancy_none_z{-1,+0,+1}.csv: same quantity, undisturbed, GDD -1 / 0 / +1, 1-y steps, probability mass propagated, point estimate `est`, 100 draws):
+#   point occupancy at 10 / 25 / 50 y against C1, REPORTED not tested (4_01_compare_C1*.csv): differences contain the Monte Carlo noise of the point row (1,000 stands; z = difference / binomial SE at the C1 value) and the step size (0.1 y here, 1 y in C).
 # Outputs: data-output/<RUN_TAG>/analysis/4_process/4_01_*
 # ==============================================================================
 suppressPackageStartupMessages({ library(data.table); library(here) })
@@ -113,6 +115,16 @@ s2i <- rbind(s2[, .(scenario = "reference", start = origin, horizon, lo2 = lo, h
 ZZ <- merge(ZZ, s2i, by = c("scenario", "start", "horizon")); ZZ[, sd2 := (hi2 - lo2) / 3.92][, se_median := 1.2533 * sqrt((sd2^2 + sd_sim^2) / ND + (0.001^2 / 12))][, z_median := diff_median / se_median]
 ck("first stay vs Step 2 at the level of the draw distribution (the draws are NOT row-aligned with Steps 1-2, see log): draw median within 4 SE of the difference of two independent medians (SE = 1.2533 sqrt((sd_step2^2 + sd_sim^2) / 2000 + 0.001^2 / 12); sd_step2 from the Step 2 interval, sd_sim over the simulated draws, which includes the Monte Carlo noise; last term = count resolution) in all 117 cells", ZZ[, all(abs(z_median) < 4)], ZZ[, sprintf("max |z_median| %.2f", max(abs(z_median)))])
 
+# ---- comparison with the old set C (reported, not tested) ---------------------------------------------------------------------------------------------------
+C1F <- c(reference = "C1_occupancy_none_z+0.csv", gdd_m1 = "C1_occupancy_none_z-1.csv", gdd_p1 = "C1_occupancy_none_z+1.csv")
+c1 <- rbindlist(lapply(names(C1F), function(s) { x <- fread(file.path(FIG_DIR, "C", C1F[[s]])); stopifnot(all(abs(x[, sum(est), by = .(start, t)]$V1 - 1) < 1e-6), all(c(10, 25, 50) %in% x$t))
+  x[t %in% c(10, 25, 50), .(scenario = s, start, dest = state, horizon = as.integer(t), c1 = est)] }))
+CMP <- merge(c1, T_state[, .(scenario, start, dest, horizon, sim = point, se_mc = mc_se_point)], by = c("scenario", "start", "dest", "horizon")); stopifnot(nrow(CMP) == 3L * 13L * 13L * 3L)
+CMP[, `:=`(diff = sim - c1, se_c1 = sqrt(c1 * (1 - c1) / N))][, z := ifelse(se_c1 > 0, diff / se_c1, ifelse(diff == 0, 0, NA_real_))]   # z: simulated count against Binomial(n, C1 value); C1 is a deterministic mass propagation, so its binomial SE is the reference (a zero in the simulation has se_mc = 0)
+CMPS <- CMP[, { i <- which.max(abs(diff)); .(max_abs_diff = abs(diff[i]), at_dest = dest[i], at_horizon = horizon[i], sim = sim[i], c1 = c1[i], z = z[i],
+  max_d10 = max(abs(diff[horizon == 10])), max_d25 = max(abs(diff[horizon == 25])), max_d50 = max(abs(diff[horizon == 50])), diff_stay_50 = diff[dest == start & horizon == 50]) }, by = .(scenario, start)][order(match(scenario, names(SCN)), match(start, ORDER))]
+CMPH <- CMP[, .(max_abs_diff = max(abs(diff)), median_abs_diff = median(abs(diff)), mean_diff_stay = mean(diff[dest == start]), max_abs_z = max(abs(z), na.rm = TRUE), n_cells_abs_z_gt_4 = sum(abs(z) > 4, na.rm = TRUE), n_cells = .N), by = .(scenario, horizon)]
+
 # ---- Monte Carlo summary --------------------------------------------------------------------------------------------------------------------------------------
 mcs <- function(D, lev) D[, .(level = lev, n_cells = .N, max_mc_se = max(mc_se_max), median_mc_se = median(mc_se_median), n_cells_P_ge_0.05 = sum(median >= .05),
   median_mc_var_share_main = median(mc_var_share[median >= .05], na.rm = TRUE), max_mc_var_share_main = max(mc_var_share[median >= .05], na.rm = TRUE)), by = .(scenario, horizon)]
@@ -125,8 +137,10 @@ CKD <- rbindlist(CK); fwrite(CKD, file.path(OUT, "4_01_checks.csv")); fwrite(ZZ,
 if (!all(CKD$ok)) { print(CKD[ok == FALSE]); stop("4_01: a check failed (see 4_01_checks.csv); no result files written") }
 fwrite(T_state, file.path(OUT, "4_01_occupancy_by_state.csv")); fwrite(D_state, file.path(OUT, "4_01_diff_by_state.csv"))
 fwrite(T_group, file.path(OUT, "4_01_occupancy_by_group.csv")); fwrite(D_group, file.path(OUT, "4_01_diff_by_group.csv")); fwrite(T_rs, file.path(OUT, "4_01_group_rowsums.csv"))
+fwrite(CMP, file.path(OUT, "4_01_compare_C1.csv")); fwrite(CMPS, file.path(OUT, "4_01_compare_C1_by_start.csv")); fwrite(CMPH, file.path(OUT, "4_01_compare_C1_by_horizon.csv"))
 fwrite(MC, file.path(OUT, "4_01_mc_summary.csv")); fwrite(MCD, file.path(OUT, "4_01_mc_summary_diff.csv"))
 cat(sprintf("checks: %d, failed %d\n", nrow(CKD), sum(!CKD$ok))); print(CKD[, .(check = substr(check, 1, 110), ok, detail)])
+cat("\nComparison with C1 (point occupancy, sim minus C1), by scenario and horizon:\n"); print(CMPH); cat("\nby start state (max over destinations and horizons):\n"); print(CMPS)
 cat("\nMonte Carlo summary (occupancy):\n"); print(MC); cat("\nMonte Carlo bound (differences, pp):\n"); print(MCD)
 cat("\nP_ii (stay or return) by start state, reference, point / median [lo-hi]:\n")
 print(dcast(T_state[scenario == "reference" & start == dest, .(start, horizon, v = sprintf("%.3f [%.3f-%.3f]", point, lo, hi))], start ~ horizon, value.var = "v")[match(ORDER, start)])
