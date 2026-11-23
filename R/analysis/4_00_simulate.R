@@ -11,6 +11,7 @@
 #   n_draw     joint draws (default 2000; each scenario also contains row 1 = point estimate): the first n_draw draws of load_model(2000, seed 20261118, alpha <= 0 redrawn)
 #   n_stands   stands per parameter row and start state (default 1000)       cores   parallel workers (default min(detectCores() - 1, 6))
 #   starts     comma-separated start states (default: all 13; `gdd_gradient`: all but regen)
+# Every scenario also saves occ_t and gfe_t (occupancy per state and first entry per group every 5 y, 5 ... 50 y; for figures only, plan Step 3 design (7)).
 # Every scenario: engine.R proc_run with the extended reducer reduce_process (counts per draw and horizon 10 / 25 / 50 y: occupancy, first stay, never left / left and back / elsewhere, first entry into the thermal and tolerance groups,
 # pathway counts, moves, P(N >= 1), P(N >= 2), first return, moves per route; definitions in engine.R above reduce_process), all 13 start states, end to end (no chunking, no cache, files are overwritten).
 # Common random numbers: all scenarios use the same seed, block size (25 draws) and n_stands, so they share the uniforms of each draw and stand slot; keep n_draw and n_stands the same for the sets whose results are compared.
@@ -22,7 +23,7 @@ ar <- commandArgs(trailingOnly = TRUE); if (length(ar) < 1L || !ar[1] %in% c("re
 SET <- ar[1]; gi <- function(i, d) if (length(ar) >= i && nzchar(ar[i])) as.integer(ar[i]) else d
 N_DRAW <- gi(2, 2000L); N_ST <- gi(3, 1000L); CORES <- gi(4, max(1L, min(parallel::detectCores() - 1L, 6L))); SEED <- 20261118L; BLOCK <- 25L
 STARTS <- if (length(ar) >= 5L && nzchar(ar[5])) strsplit(ar[5], ",")[[1]] else if (SET == "gdd_gradient") setdiff(ORDER, "regen") else ORDER
-FIELDS <- if (SET == "reference_gdd") NULL else setdiff(c("occ", "stay", "fexit", "path", "gfe", "pw", "ret", "nge1", "nge2", "nmove", "route"), "route")
+FIELDS <- if (SET == "reference_gdd") NULL else setdiff(c("occ", "stay", "fexit", "path", "gfe", "pw", "ret", "nge1", "nge2", "nmove", "route", "occ_t", "gfe_t"), "route")
 stopifnot(N_DRAW >= 1L, N_DRAW <= 2000L, N_ST >= 1L, all(STARTS %in% ORDER))
 OUT <- file.path(RUN_OUT_DIR, "analysis", "4_process", "sim"); dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 gname <- function(g) sprintf("gdd_%s%.2f", ifelse(g < 0, "m", ifelse(g > 0, "p", "")), abs(g))
