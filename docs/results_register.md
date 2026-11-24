@@ -1,6 +1,6 @@
 ---
 title: "Chapter 2 -- results register (Stage 1 of the results synthesis)"
-date: "24 November 2026"
+date: "24 November 2026 (updated after Step 4 outputs)"
 ---
 
 # Purpose and rules
@@ -74,31 +74,31 @@ Rows 1-3: the log Result lines were written on the pre-rerun files (23 Nov); the
 | 3.1 Composition at 10 / 25 / 50 y | Where is a stand after several moves? | P_ii(50) regen 0.27 (0.20-0.32), black spruce 0.83 (0.78-0.86), sugar maple 0.84 (0.71-0.89); GDD +1 SD raises temperate occupancy at 50 y for every start group: regen +34.1 pp (26.8-41.6), boreal +24.0 (17.2-34.1), pioneer +19.0 (14.4-30.5), temperate +22.2 (11.5-31.0) | Red flag (log, 23 Nov): simulation draws not row-aligned with Steps 1-2; rerun done, resolution not logged (see 2). Caveat: no full engine-check output on disk; C1, C2, C3 | `4_process/4_01_*`; figs `4_01_figures/` (matrices, effect matrices, evolution) | yes, current CSVs (`4_01_occupancy_by_state.csv`, `4_01_diff_by_group.csv`); 17 / 17 script checks pass |
 | 3.2 Composition after a disturbance | Resistance, recovery, reorganisation | Change in share still in the start state at 50 y (mean over states): heavy harvest -29.5 / -25.8 / -25.2 / -25.3 pp (d = 0 / 10 / 25 / 40), light -9 to -11, pest -5 to -8, fire -2 to +2; sugar maple heavy d = 0: never left -60.8 pp (-78.8 to -42.1), left and back +0.2 (-0.8 to 1.5); interaction tables `4_02_gddx_*` exist | Red flag (log): as 3.1. Caveat: left-and-back is a lower bound and elsewhere an upper bound (C2); TSD up to 90 y; no log Result yet for the GDD interaction | `4_process/4_02_*`; figs `4_02_figures/` | yes, current CSVs (`4_02_diff_by_state.csv`, `4_02_path_*`); 80 / 80 checks |
 | 3.3 First passage into a group | Whether and when, e.g., temperate is reached | Reference, 50 y: regen -> boreal 0.57 (0.49-0.64), regen -> temperate 0.058 (0.037-0.089), boreal -> temperate 0.066 (0.048-0.106), temperate -> boreal 0.24 (0.19-0.33); GDD +1: reaching temperate +35.2 pp (28.3-44.0) from regen, +24.8 (17.4-35.7) from boreal | Red flag (log): as 3.1. Caveat: F of different targets not exclusive; timing / disturbance / interaction tables exist without a log Result | `4_process/4_03_*`; figs `4_03_figures/` | yes, current CSVs (`4_03_first_passage_by_group.csv`, `4_03_diff_by_group.csv`); 80 / 80 checks |
-| 3.4 Pathway probabilities | Which route do stands take? | No log Result ("none yet"); outputs and 72 / 72 checks exist (24 Nov 03:06) | Red flag (log): draws (as 3.1); routes not exclusive, joint probabilities do not add | `4_process/4_04_*`; figs `4_04_figures/` | not registered (no log line) |
-| 3.5 Balance point along GDD | Where does replacement between two groups balance? | No log Result; outputs and 14 / 14 checks exist (24 Nov 03:11) | Red flag (log): draws (as 3.1) | `4_process/4_05_*` (no figure folder on disk) | not registered (no log line) |
-| 3.6 Number of moves, returns | How dynamic and how cyclic are stands? | No log Result; no outputs on disk | Red flag (log): no Monte Carlo error for E[N(t)] (needs per-stand sum of squares and a rerun). Caveat: P(return) lower bound (C2) | none | n/a |
-| 3.7 Tolerance shift of moves | Which way does succession run? | No log Result; no outputs on disk | Red flag (log): no Monte Carlo error for the jump sum. Caveat: moves through regen / other_temperate excluded | none | n/a |
+| 3.4 Pathway probabilities | Which route do stands take? | CSV only (log: "none yet"): of stands reaching temperate within 50 y, share that passed through boreal: from regen 0.28 (0.13-0.44), from pioneer 0.25 (0.10-0.32); through pioneer from regen 0.10 (0.05-0.27) | Red flag (log): draws (as 3.1); routes not exclusive, shares do not add | `4_process/4_04_*`; figs `4_04_figures/` | CSV only (`4_04_pathway_by_group.csv`); 72 / 72 checks |
+| 3.5 Balance point along GDD | Where does replacement between two groups balance? | CSV only: boreal-temperate balance at GDD +0.49 SD (point, 50 y; median crossing 0.52; zone 0.50) and +0.61 at 10 y (zone 0.50-0.75); temperate-pioneer -0.16 (zone -0.5 to 0); boreal-pioneer no crossing in the observed range | Red flag (log): draws (as 3.1). Caveat: 0.25-SD grid | `4_process/4_05_*`; figs `4_05_figures/` | CSV only (`4_05_balance.csv`); 14 / 14 checks |
+| 3.6 Number of moves, returns | How dynamic and how cyclic are stands? | CSV only: P(at least one move by 50 y) regen 0.75 (0.70-0.83), boreal 0.53 (0.45-0.60), temperate 0.39 (0.36-0.57); P(return by 50 y) 0.2-2.6% | Red flag (log): no Monte Carlo error for E[N(t)]. Caveat: P(return) lower bound (C2) and mostly Monte Carlo noise (MC share of the spread 0.66-1.6) | `4_process/4_06_*`; figs `4_06_figures/` | CSV only (`4_06_moves_by_group.csv`); 17 / 17 checks |
+| 3.7 Tolerance shift of moves | Which way does succession run? | CSV only: jump sum at 50 y (towards shade tolerance > 0): pioneer starts +1.05 (0.92-1.40), temperate +0.32 (0.11-0.43), regen +0.10 (0.02-0.16), boreal -0.01 (-0.10 to 0.07); GDD +1 lowers temperate to +0.08 (0.03-0.20) | Red flag (log): no Monte Carlo error for the jump sum. Caveat: moves through regen / other_temperate excluded | `4_process/4_07_*`; figs `4_07_figures/` | CSV only (`4_07_shift_by_group.csv`); 15 / 15 checks |
 
-## Step 4: the long run
+## Step 4: the long run (log entry 24 Nov, commit a9e1c6e: checks and open items, no Result lines; numbers below are CSV only)
 
-| Row | Status |
-|---|---|
-| 4.1 Steady state | pending (no log row; outputs `5_long_run/5_01_*` exist, 24 Nov 13:05) |
-| 4.2 Boreal-temperate boundary and its shift | pending (outputs `5_02_*` exist) |
-| 4.3 System turnover | pending (outputs `5_03_*` exist) |
-| 4.4 System entropy | pending (outputs `5_04_*` exist) |
-| 4.5 Convergence time | pending (outputs `5_05_*` exist) |
-| 4.6 Steady state vs today's forest | pending (outputs `5_06_*` exist) |
-| 4.7 Analytic vs simulated steady state | pending (outputs `5_07_*` exist) |
+**Red flag (log, row 7): the simulated undisturbed steady state fails the pre-set check (max |z| 15.75; bias median 0.01 pp, max 0.20 pp; sugar maple mean stay 3-8 y short). The plan's fallback (0.5-y step) was not run; Lukas accepts h = 1 y for now: all simulated Step 4 results are provisional until the deeper rerun.**
 
-Engine (log, not a plan row): Red flag: run time 30-60x the planned cost per stand-step (lookup speed-up: observed regime 0.43 -> 0.37 core-us per stand-step; run sizes then set accordingly). Engine checks: `5_00_engine_checks_summary.csv` on disk, 92 / 92 pass (the log says the full checks had not been run when it was written).
+| Row | Question | Headline (CSV only) | Main limit | Files | Checked |
+|---|---|---|---|---|---|
+| 4.1 Steady state | Where do the rates lead? | composition per regime along GDD (`5_01_steady_by_*`) | Caveat (log): 8 GDD points have tail-driven draws (intervals unreliable there) | `5_long_run/5_01_*` | 8 / 8 checks |
+| 4.2 Boundary and its shift | Where is the front, and does disturbance move it? | Undisturbed boundary at GDD +0.19 SD (0.05-0.33; 59 degree-days); shift vs undisturbed: harvest only +0.21 SD (0.05-0.32; +64 DD), fire and pest only -0.08 (-0.16 to -0.02), heavy -> light -0.20 (-0.38 to -0.07), observed +0.18 (-0.04 to 0.24; median 0.10); harvest minus fire-pest +0.29 (0.13-0.42) | Red flag: row 7 (above). Caveat (log): the harvest result depends on the legacy robustness test; effect of the row 7 bias on the boundary not translated | `5_02_*` | 3 / 3 checks |
+| 4.3 System turnover | How fast are the dynamics along the gradient? | `5_03_turnover*` (pace vs composition split) | Red flag: row 7 | `5_03_*` | 4 / 4 checks |
+| 4.4 System entropy | Where are the dynamics most uncertain? | `5_04_entropy*` | Caveat (log): simulated entropy mostly partial, masked pi up to 0.83 | `5_04_*` | 3 / 3 checks |
+| 4.5 Convergence time | How long does it take to get there? | Halving time 5-35 y; undisturbed 20-35 y, observed regime 5-15 y | Caveat (log): 5-y resolution; observed-regime start closer to its steady state (not separated) | `5_05_*` | 6 / 6 checks |
+| 4.6 Today vs steady state | Is today's forest at the steady state of its rates? | Total variation distance 0.12-0.27 (noise floor 0.016-0.028); observed regime closest, undisturbed farthest | Caveat (log): non-equilibrium vs model misfit not separable | `5_06_*` | 2 / 2 checks |
+| 4.7 Analytic vs simulated | Is the simulation right? | FAIL (see red flag) | -- | `5_07_*` | analytic checks 4 / 4 |
 
 # Could not verify, and discrepancies
 
 1. **Step 3 rows 1-3, log vs current CSVs.** Log numbers come from the pre-rerun files. Point values are identical (same pooled estimate and random numbers); intervals and counts differ slightly: e.g. P_ii(25) white birch lower limit 0.67 (log) vs 0.66; GDD -1, temperate start -> boreal 12-42 (log) vs 11.3-40.9; state cells excluding 0 at 50 y 66 -> 65 (GDD -1) and 70 -> 72 (GDD +1), at 10 y 32 -> 33 (GDD +1); left-and-back cells excluding 0 41 -> 42; first passage regen -> temperate 0.038-0.090 -> 0.037-0.089. The register uses the current CSVs. The log has no entry for the rerun.
 2. **Draws red flag.** Whether the rerun files are now row-aligned with Steps 1-2 is not logged and I could not check it (per-draw Step 2 values are not in the CSVs; checking would need R). `draws/4_00_draws_compare.csv` shows Mac-generated draws differ from the saved file (e.g. black_spruce -> regen: 2,000 of 2,000 draws differ, point identical), which is consistent with the log's explanation. The 4_01 check label still reads "draws are NOT row-aligned" (script text, not re-evaluated).
-3. **Step 3 rows 4-5:** outputs and passing checks exist, but no log Result: no headline registered. Rows 6-7: no outputs.
-4. **Step 4:** outputs 5_01-5_07 exist without log rows; marked pending. Simulation files in `5_long_run/sim/` were still being written at 14:27 today; I did not read them.
+3. **Step 3 rows 4-7 and Step 4:** the log has no Result lines (rows 4-7 still say "none yet"; Step 4 has checks and open items only). Headlines for these rows are read from the CSVs and marked "CSV only"; they need log Result lines.
+4. **Step 4 boundary:** point and median differ for the observed regime (shift +0.18 point, +0.10 median).
 5. **Not checked against a CSV** (log only): M2, M3, M6, M7 (statements); secondary numbers not in the headline column (e.g. the T5 variant table, D7-D10 diagnostics, per-route tables of Step 2 rows 1-5 beyond the values shown).
 6. **Step 1 row 6, fire:** the all-routes group median in the group tables (6a beta 1.15; 6b HR at tau 1 / 10 / 25: 1.14 / 1.13 / 1.12) differs from the median of route point estimates reported in the log (1.5; 1.44 / 1.27 / 1.21). For pest, light and heavy harvest the two agree. Cause not checked (both use 14 routes for fire).
 7. **Step 1 row 7a:** the log's "Q = 371 (df 173), tau^2 = 0.17, I^2 = 0.54" are the C2 model's values; the C1 overall model has Q = 416 (df 176), tau^2 0.19, I^2 0.56 (`2_07a_meta.csv`).
