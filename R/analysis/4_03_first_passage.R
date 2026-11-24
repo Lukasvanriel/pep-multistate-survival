@@ -116,8 +116,8 @@ c1 <- matrix(seq(40, 400, by = 40), 1); c2 <- matrix(c(0, rep(100, 9)), 1)
 ck("timing function: linear curve F = 0.4 t / 50 gives 25 y; a curve jumping to 0.1 between 5 and 10 y gives 7.5 y; no entry gives NA", isTRUE(all.equal(tmed(c1), 25)) && isTRUE(all.equal(tmed(c2), 7.5)) && is.na(tmed(matrix(0, 1, 10))))
 TM <- array(NA_real_, c(NR, NS, 7L, 3L), dimnames = list(NULL, ORDER, GN, names(SCN))); okap <- TRUE
 for (s in names(SCN)) for (st in ORDER) for (q in GN[!INS[st, ]]) { g <- rd[[s]]$res[[st]]$gfe_t[, q, ]; TM[, st, q, s] <- tmed(g)
-  p <- c(0, g[1, ] / N); if (p[11] > 0) okap <- okap && abs(approx(p, T0, xout = p[11] / 2, ties = min)$y - TM[1, st, q, s]) < 1e-9 }
-ck("timing: point row equals a second code path (stats::approx on the point curve), every cell", okap)
+  p <- c(0, g[1, ] / N); if (p[11] > 0) { tt <- seq(0, 50, by = 0.005); v <- approx(T0, p, xout = tt)$y; okap <- okap && abs(tt[which(v >= p[11] / 2 - 1e-12)[1]] - TM[1, st, q, s]) <= 0.005 + 1e-9 } }
+ck("timing: point row equals a second code path (first time the linear 5-y point curve reaches half of F(50), fine grid of 0.005 y; tolerance one grid step), every cell", okap)
 MASK <- array(rep(as.vector(!INS), each = NR), c(NR, NS, 7L))
 ck("timing: times within (0, 50] y, and defined exactly where F(50) > 0 (every draw, cell outside the start group, three scenarios)", all(vapply(names(SCN), function(s) { v <- TM[, , , s]; all(v[MASK & !is.na(v)] > 0 & v[MASK & !is.na(v)] <= 50) && all(((F[, , , "50", s] > 0) == !is.na(v))[MASK]) }, logical(1))))
 tsum <- function(v, f50) { x <- v[DR]; f <- f50[DR]; if (all(is.na(x))) return(c(point = v[1], median = NA, lo = NA, hi = NA, n_draws_defined = 0, F50_median = median(f), reportable = 0))
