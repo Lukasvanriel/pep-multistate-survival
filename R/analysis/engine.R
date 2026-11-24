@@ -165,7 +165,9 @@ mean_time_draws <- function(m, o, rows = NULL, T0 = 50, s_tol = 1e-8, max_pieces
   A <- do.call(cbind, lapply(X, function(x) x[, "alpha"])); R <- do.call(cbind, lapply(X, function(x) exp(x[, "b0y"]))); n <- nrow(A)
   out <- numeric(n); Tm <- numeric(n); rc <- numeric(n)
   for (i in seq_len(n)) { a <- A[i, ]; r <- R[i, ]; f <- function(t) as.vector(exp(-(outer(t, a, "^") %*% r)))
-    ig <- function(lo, hi) stats::integrate(f, lo, hi, rel.tol = 1e-10, abs.tol = 1e-12, subdivisions = 500L)$value
+    ig <- function(lo, hi) { x <- try(stats::integrate(f, lo, hi, rel.tol = 1e-10, abs.tol = 1e-12, subdivisions = 500L), silent = TRUE); if (!inherits(x, "try-error")) return(x$value)
+      # only if integrate() errors (narrow drop of S near t = 0: small alpha with a large rate, 23 Nov, GDD -2.5): the same integral over pieces split geometrically towards lo (S <= 1, so the part below hi x 1e-20 is under that)
+      bp <- hi * 10^(-(0:20)); bp <- c(bp[bp > lo], lo); sum(vapply(seq_len(length(bp) - 1L), function(q) stats::integrate(f, bp[q + 1L], bp[q], rel.tol = 1e-10, abs.tol = 1e-16, subdivisions = 500L)$value, 0)) }
     lo <- 0; hi <- T0; tot <- 0; k <- 0L
     repeat { tot <- tot + ig(lo, hi); k <- k + 1L; if (f(hi) < s_tol) break; if (k >= max_pieces) stop("mean_time_draws: S(T) still above s_tol after ", k, " doublings (state ", o, ", row ", i, ")")
       lo <- hi; hi <- 2 * hi }
@@ -178,18 +180,28 @@ mean_time_draws <- function(m, o, rows = NULL, T0 = 50, s_tol = 1e-8, max_pieces
 # as row 3_02) until S(T) < s_tol; T is set in t and mapped to w = T^alpha_k. Stopping at T changes p_ij by at most S(T) < 1e-8; no renormalisation. CIF at the horizons comes out of the same run.
 SHARE_HOR <- c(10, 25, 50); SHARE_S_TOL <- 1e-8; SHARE_MAX_DOUBLINGS <- 80L
 # one draw: a = alphas, r = exp(b0y) of the origin's exits. Returns p (per exit), cif (exits x horizons), T (upper limit, years), S_T.
-share_one <- function(a, r, hor = SHARE_HOR, s_tol = SHARE_S_TOL, max_doublings = SHARE_MAX_DOUBLINGS) {
+# integral of one exit's integrand over [lo, hi] in w. Standard call first (results unchanged wherever it works). Only if integrate() errors (a very narrow spike near w = 0: a small alpha with a large
+# rate, found 23 Nov at GDD -2.5 for a few draws, integrate() then says "probably divergent"): the same integral as the sum over pieces split geometrically towards 0 ((hi, hi/10), (hi/10, hi/100), ... down to
+# hi x 1e-20, then [lo, hi x 1e-20] if lo is below it; the integrand is at most r_k, so what lies below hi x 1e-20 is under r_k x hi x 1e-20).
+share_ig <- function(f, lo, hi, robust = FALSE) { if (!robust) { x <- try(stats::integrate(f, lo, hi, rel.tol = 1e-10, abs.tol = 1e-14, subdivisions = 500L), silent = TRUE); if (!inherits(x, "try-error")) return(x$value) }
+  bp <- hi * 10^(-(0:20)); bp <- c(bp[bp > lo], lo); tot <- 0
+  for (q in seq_len(length(bp) - 1L)) tot <- tot + stats::integrate(f, bp[q + 1L], bp[q], rel.tol = 1e-10, abs.tol = 1e-16, subdivisions = 500L)$value
+  tot }
+share_one <- function(a, r, hor = SHARE_HOR, s_tol = SHARE_S_TOL, max_doublings = SHARE_MAX_DOUBLINGS, robust = FALSE) {
   K <- length(a); edges <- c(0, hor); cum <- numeric(K); cif <- matrix(0, K, length(hor)); j <- 1L
   fk <- lapply(seq_len(K), function(k) { ex <- a / a[k]; rk <- r[k]; function(w) rk * exp(-as.vector(outer(w, ex, "^") %*% r)) })   # integrand in w = u^alpha_k
   repeat {
     lo <- edges[j]; hi <- edges[j + 1L]
-    for (k in seq_len(K)) cum[k] <- cum[k] + stats::integrate(fk[[k]], lo^a[k], hi^a[k], rel.tol = 1e-10, abs.tol = 1e-14, subdivisions = 500L)$value
+    for (k in seq_len(K)) cum[k] <- cum[k] + share_ig(fk[[k]], lo^a[k], hi^a[k], robust)
     if (j <= length(hor)) cif[, j] <- cum
     ST <- exp(-sum(r * hi^a))
     if (j >= length(hor) && ST < s_tol) break
     if (j >= length(hor) + max_doublings) stop(sprintf("share_one: S(T) = %.3g still above %.0e after %d doublings (alpha %s)", ST, s_tol, max_doublings, paste(round(a, 3), collapse = " ")))
     if (j == length(edges) - 1L) edges <- c(edges, 2 * hi)
     j <- j + 1L }
+  # check (added 23 Nov): the exit shares must add up to 1 - S(T). integrate() can also miss a narrow spike near w = 0 WITHOUT an error (then the sum falls short); if the sum is off by more than 1e-8
+  # the whole draw is redone with the geometric pieces for every interval (draws that pass the check keep exactly the numbers of the standard call).
+  if (!robust && abs(sum(cum) - (1 - ST)) > 1e-8) return(share_one(a, r, hor, s_tol, max_doublings, robust = TRUE))
   list(p = cum, cif = cif, T = hi, S_T = ST, S_hor = exp(-vapply(hor, function(h) sum(r * h^a), 0))) }
 # alphas (A) and rates (R) of the origin's exits for the parameter rows `rows` of load_model() (draws x exits)
 pars_of <- function(m, o, rows) { X <- lapply(m$EX[[o]]$lb, function(lb) m$PAR[[lb]][rows, , drop = FALSE])
