@@ -11,6 +11,12 @@ date: "24 November 2026"
 - Red flags benched by Lukas (24 Nov): kept below only as a short robustness note per thread, to guide wording.
 - Sources: every number is a log Result line or a CSV value (row codes as in `docs/results_register.md`; "CSV only" = no log Result line yet).
 
+# Findings added to the storyline (Lukas, 24 Nov: show all three)
+
+1. Severity sets legacy duration: light harvest and pest fade within decades, heavy harvest does not fade at group level (Thread B; 1.6b, 2.6c, 3.2).
+2. Additivity holds over several moves: interaction in 7% of start x destination cells at 50 y, mostly regen and heavy harvest (Thread A; 3.2, CSV only).
+3. The 50-y balance point (+0.49 SD) lies warmer than the long-run boundary (+0.19 SD): the front is still moving (Thread D; 3.5, 4.2, CSV only).
+
 # Thread A -- Interaction: do climate and disturbance amplify each other?
 
 **Ecological question.** Does disturbance change how stands respond to climate (synergy, as assumed when disturbance is said to "amplify" climate responses), or do the two act independently? Brice et al. (2020) assumed additivity (main effects only) and did not test it.
