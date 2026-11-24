@@ -85,7 +85,7 @@ tests <- list(
   "an event on stand 2 does not touch stand 1 or 3 (vectors)" = cmp(lr_events(mkF(ff = c(1, 0, 1), tf = c(5, 0, 9), hv = c(0, 0, 1), th = c(0, 0, 2)), hit(heavy = 2L)), ff = c(1, 0, 1), hv = c(0, 2, 1), tf = c(5, 0, 9), th = c(0, 0, 2)))
 for (nm in names(tests)) add("3", nm, as.numeric(!tests[[nm]]), 0, tests[[nm]])
 # a step through lr_step with forced uniforms (rates 50: event probability 1 for Uev = 0, none for Uev = 1): no event (Uev = 1), forced move (U = 0, hazard > 0): flags and TSD carry over the move, TSD runs by 1, age resets; forced fire event
-tabS <- lr_tables(m, 1L, lr_scn(rates = lr_zero_rates() + 50), 50); fir <- match("fir", S); stp <- function(F, Uev, U) lr_step(F, tabS, m, Uev, U, 1, LR_CAPS, FALSE)
+tabS <- lr_tables(m, 1L, lr_scn(rates = lr_zero_rates() + 50), 50); fir <- match("fir", S); stp <- function(F, Uev, U) lr_step(F, tabS, m, Uev, U, 1, FALSE)
 F0 <- mkF(ff = c(1, 0, 0), tf = c(7, 0, 0), fp = c(0, 1, 0), tp = c(0, 4, 0), hv = c(0, 0, 2), th = c(0, 0, 33), st = fir, age = c(3, 10, 0))
 r0 <- stp(F0, matrix(1, 3, 4), rep(0, 3))
 add("3", "forced move (no event): all three stands move out of fir, age reset to 0, flags unchanged", as.numeric(!(all(r0$F$st != fir) && all(r0$F$age == 0L) && cmp(r0$F, ff = F0$ff, fp = F0$fp, hv = F0$hv))), 0, all(r0$F$st != fir) && all(r0$F$age == 0L) && cmp(r0$F, ff = F0$ff, fp = F0$fp, hv = F0$hv))
@@ -99,16 +99,16 @@ add("3", "forced step without move: age + 1 for every stand", as.numeric(!cmp(r1
 set.seed(4); n4 <- 400; Fz <- mkF(ff = rbinom(n4, 1, .4), fp = rbinom(n4, 1, .4), hv = sample(0:2, n4, TRUE), tf = sample(0:150, n4, TRUE), tp = sample(0:120, n4, TRUE), th = sample(0:150, n4, TRUE), st = fir, age = sample(0:140, n4, TRUE))
 Fz$tf[Fz$ff == 0] <- 0L; Fz$tp[Fz$fp == 0] <- 0L; Fz$th[Fz$hv == 0] <- 0L; Fz$tf[1:4] <- c(89, 90, 89, 90); Fz$ff[1:4] <- 1L; Fz$tp[5:8] <- c(49, 50, 49, 50); Fz$fp[5:8] <- 1L; Fz$hv[9:12] <- c(1, 1, 2, 2); Fz$th[9:12] <- c(49, 50, 89, 90)
 for (zg in c(-1, 0, 1.5)) for (mode in c("expire", "hold", "nocap")) { caps <- if (mode == "nocap") c(fire = Inf, pest = Inf, light = Inf, heavy = Inf) else LR_CAPS; hold <- mode == "hold"; sc <- lr_scn(zg = zg, caps = caps, hold = hold)
-  tb <- lr_tables(m, 1L, sc, 150); EF <- lr_effects(Fz, 1, caps, hold); dH <- lr_dH(tb, m, fir, Fz, EF, seq_len(n4), 1); worst <- 0
+  tb <- lr_tables(m, 1L, sc, 150); EF <- lr_effects(Fz, tb, hold); dH <- lr_dH(tb, m, fir, Fz, EF, seq_len(n4), 1); worst <- 0
   tm <- function(t) (t + 0.5); cap_eff <- function(flag, t, cap) { x <- tm(t); if (hold) list(on = flag == 1, y = pmin(x, cap)) else list(on = flag == 1 & x <= cap, y = x) }
   cf <- cap_eff(Fz$ff, Fz$tf, caps[["fire"]]); cp <- cap_eff(Fz$fp, Fz$tp, caps[["pest"]]); ch <- cap_eff(as.integer(Fz$hv > 0), Fz$th, ifelse(Fz$hv == 2, caps[["heavy"]], caps[["light"]]))
   d <- data.frame(ff = as.numeric(cf$on), pf = as.numeric(cp$on), hl = as.numeric(ch$on & Fz$hv == 1), hh = as.numeric(ch$on & Fz$hv == 2), zs = 0, tsd_fire_y = cf$y, tsd_pest_y = cp$y, tsd_harv_y = ch$y)
   for (j in seq_along(m$EX$fir$lb)) { X <- m$PAR[[m$EX$fir$lb[j]]][1, ]; eta <- eta_of(X, d, zg, 0); al <- X[["alpha"]]; ref <- exp(eta) * (((Fz$age + 1)^al) - Fz$age^al); worst <- max(worst, max(abs(dH[[j]] / ref - 1))) }
   ident("4", sprintf("hazards of 400 constructed fir stands vs eta_of, GDD %.1f, %s (all %d exits; max relative difference)", zg, mode, length(dH)), worst, 1e-10) }
 tbz <- lr_tables(m, 1L, lr_scn(), 150); F1 <- mkF(ff = 1, tf = 120, st = fir, age = 5); F0u <- mkF(st = fir, age = 5)
-d_exp <- lr_dH(tbz, m, fir, F1, lr_effects(F1, 1, LR_CAPS, FALSE), 1L, 1); d_und <- lr_dH(tbz, m, fir, F0u, lr_effects(F0u, 1, LR_CAPS, FALSE), 1L, 1)
+d_exp <- lr_dH(tbz, m, fir, F1, lr_effects(F1, tbz, FALSE), 1L, 1); d_und <- lr_dH(tbz, m, fir, F0u, lr_effects(F0u, tbz, FALSE), 1L, 1)
 ident("4", "expired effect = undisturbed hazard: fire 120 y ago (cap 90), all exits equal the stand without flags", max(abs(unlist(d_exp) / unlist(d_und) - 1)), 1e-12)
-F2 <- mkF(ff = 1, tf = 89, st = fir, age = 5); F3 <- mkF(ff = 1, tf = 90, st = fir, age = 5); a2 <- unlist(lr_dH(tbz, m, fir, F2, lr_effects(F2, 1, LR_CAPS, FALSE), 1L, 1)); a3 <- unlist(lr_dH(tbz, m, fir, F3, lr_effects(F3, 1, LR_CAPS, FALSE), 1L, 1))
+F2 <- mkF(ff = 1, tf = 89, st = fir, age = 5); F3 <- mkF(ff = 1, tf = 90, st = fir, age = 5); a2 <- unlist(lr_dH(tbz, m, fir, F2, lr_effects(F2, tbz, FALSE), 1L, 1)); a3 <- unlist(lr_dH(tbz, m, fir, F3, lr_effects(F3, tbz, FALSE), 1L, 1))
 add("4", "cap boundary: fire TSD 89.5 y at the step midpoint is still on (differs from undisturbed), 90.5 y is off (equals undisturbed)", as.numeric(!(max(abs(a2 / unlist(d_und) - 1)) > 1e-6 && max(abs(a3 / unlist(d_und) - 1)) < 1e-12)), 0, max(abs(a2 / unlist(d_und) - 1)) > 1e-6 && max(abs(a3 / unlist(d_und) - 1)) < 1e-12)
 
 # ---- 5. cap expiry by simulation ----------------------------------------------------------------------------------------------------------------------------------------------------------------

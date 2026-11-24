@@ -87,12 +87,16 @@ lr_scn <- function(zg = 0, zc = 0, zs = 0, rates = lr_zero_rates(), caps = LR_CA
 # bt / ct per kind = beta + gam x GDD-term x zg and TSD coefficient (NULL where the route has no term for that kind: it keeps its undisturbed rate, as Steps 2-3). pev = event probability per step (13 x 4).
 lr_tables <- function(m, rows, scn, T) {
   h <- scn$h; nst <- as.integer(round(T / h)); stopifnot(abs(nst * h - T) < 1e-9); TS <- nst + 1L; B <- length(rows); kk <- 0:(TS - 1L); P <- list()
+  smax <- vapply(LK, function(k) as.integer(min(nst, floor(scn$caps[[k]] / h - 0.5 + 1e-9))), 1L); stopifnot(all(smax >= -1L))   # largest TSD (steps) whose midpoint is within the cap; the table is capped at the run length
   for (lb in unlist(lapply(ORDER, function(o) m$EX[[o]]$lb))) { X <- m$PAR[[lb]][rows, , drop = FALSE]
     a0 <- X[, "b0y"] + gcol(X, "z_gdd_3") * scn$zg + gcol(X, "z_cmi_gs") * scn$zc + gcol(X, "z_soil_pc1") * scn$zs; al <- X[, "alpha"]
     W <- outer(al, (kk + 1) * h, function(a, t) t^a) - outer(al, kk * h, function(a, t) t^a)
-    bt <- ct <- list(); for (k in LK) { tm <- LR_TERMS[[k]]; if (tm[1] %in% colnames(X)) { bt[[k]] <- X[, tm[1]] + scn$gam * gcol(X, tm[2]) * scn$zg; ct[[k]] <- gcol(X, tm[3]) } }
-    P[[lb]] <- list(a0 = a0, al = al, W = W, bt = bt, ct = ct) }
-  list(P = P, B = B, TS = TS, nst = nst, pev = -expm1(-scn$rates * h)) }
+    bt <- ct <- eff <- list(); for (k in LK) { tm <- LR_TERMS[[k]]; if (tm[1] %in% colnames(X)) { bt[[k]] <- X[, tm[1]] + scn$gam * gcol(X, tm[2]) * scn$zg; ct[[k]] <- gcol(X, tm[3])
+        # lookup of the kind's whole effect (beta + GDD x disturbance + TSD term) by TSD in steps s = 0 .. smax (taken at the step midpoint (s + 0.5) h) plus a zero column smax + 1 (flag off / expired)
+        # columns: 0 .. smax = midpoint effect; smax + 1 = frozen effect (hold: f at the cap); smax + 2 = zero (flag off / expired)
+        sk <- smax[[k]]; eff[[k]] <- cbind(outer(bt[[k]], rep(1, sk + 1L)) + outer(ct[[k]], f_tsd((seq_len(sk + 1L) - 0.5) * h)), bt[[k]] + ct[[k]] * f_tsd(min(scn$caps[[k]], (sk + 1) * h)), 0) } }
+    P[[lb]] <- list(a0 = a0, al = al, W = W, bt = bt, ct = ct, eff = eff) }
+  list(P = P, B = B, TS = TS, nst = nst, pev = -expm1(-scn$rates * h), smax = smax) }
 lr_w <- function(Pl, dk, ak, B, TS, h) { w <- Pl$W[dk + B * pmin(ak, TS - 1L)]; o <- which(ak >= TS); if (length(o)) w[o] <- ((ak[o] + 1) * h)^Pl$al[dk[o]] - (ak[o] * h)^Pl$al[dk[o]]; w }
 
 # long-run age distribution of the time in state (undisturbed, the scenario's climate): P(age = k steps) proportional to S(k h) (the discrete process: the stand is in the state at grid times s, ..., s + T - 1
@@ -121,21 +125,21 @@ lr_events <- function(F, hit) {
   i <- hit$fire; F$ff[i] <- 1L; F$tf[i] <- 0L; F$fp[i] <- 0L; F$tp[i] <- 0L; F$hv[i] <- 0L; F$th[i] <- 0L
   i <- hit$heavy; F$hv[i] <- 2L; F$th[i] <- 0L; F$ff[i] <- 0L; F$tf[i] <- 0L; F$fp[i] <- 0L; F$tp[i] <- 0L
   F }
-# disturbance effect of each kind at the step midpoint: a = 1 where the kind's effect is on (flag on and TSD <= cap), f = a x f_tsd(TSD); hold: effect always on, TSD capped at the cap. NULL if no stand has the flag.
-lr_effects <- function(F, h, caps, hold) {
-  one <- function(flag, t, cap) { if (!any(flag)) return(NULL); tm <- (t + 0.5) * h
-    if (hold) list(a = as.numeric(flag), f = flag * f_tsd(pmin(tm, cap))) else { on <- flag & tm <= cap + 1e-9; list(a = as.numeric(on), f = on * f_tsd(tm)) } }
-  list(fire = one(F$ff == 1L, F$tf, caps[["fire"]]), pest = one(F$fp == 1L, F$tp, caps[["pest"]]), light = one(F$hv == 1L, F$th, caps[["light"]]), heavy = one(F$hv == 2L, F$th, caps[["heavy"]])) }
+# column of the effect lookup of each kind for every stand (NULL if no stand has the flag): the stand's TSD in steps (flag on and TSD <= smax), beyond smax the frozen column smax + 1 (hold) or the zero column smax + 2
+# (flag off or effect expired). The kind's effect on an exit is then one lookup, eff[[kind]][row + B x column], beta + GDD x disturbance + TSD term at the step midpoint.
+lr_effects <- function(F, tab, hold) {
+  one <- function(flag, t, sm) { if (!any(flag)) return(NULL); ifelse(flag, if (hold) ifelse(t <= sm, t, sm + 1L) else ifelse(t <= sm, t, sm + 2L), sm + 2L) }
+  sm <- tab$smax; list(fire = one(F$ff == 1L, F$tf, sm[["fire"]]), pest = one(F$fp == 1L, F$tp, sm[["pest"]]), light = one(F$hv == 1L, F$th, sm[["light"]]), heavy = one(F$hv == 2L, F$th, sm[["heavy"]])) }
 # exit hazards (cumulative-hazard increments of the step) of the stands idx, all in state k
 lr_dH <- function(tab, m, k, F, EF, idx, h) { dk <- F$dr[idx]; ak <- F$age[idx]
   lapply(m$EX[[S[k]]]$lb, function(lb) { Pl <- tab$P[[lb]]; eta <- Pl$a0[dk]
-    for (kd in LK) { e <- EF[[kd]]; if (!is.null(e) && !is.null(Pl$bt[[kd]])) eta <- eta + e$a[idx] * Pl$bt[[kd]][dk] + e$f[idx] * Pl$ct[[kd]][dk] }
+    for (kd in LK) { e <- EF[[kd]]; if (!is.null(e) && !is.null(Pl$eff[[kd]])) eta <- eta + Pl$eff[[kd]][dk + tab$B * e[idx]] }
     exp(eta) * lr_w(Pl, dk, ak, tab$B, tab$TS, h) }) }
 # one step. Uev: N x 4 uniforms (columns LK), U: N uniforms for the exit draw. Returns F (after the step), the event hits, the moved stands (mi, from, to, len = stay length in steps) and the states / ages at the step start.
-lr_step <- function(F, tab, m, Uev, U, h, caps, hold) {
+lr_step <- function(F, tab, m, Uev, U, h, hold) {
   N <- length(F$st); st0 <- F$st; age0 <- F$age
   hit <- lapply(setNames(LK, LK), function(k) which(Uev[, match(k, LK)] < tab$pev[st0, k]))
-  F <- lr_events(F, hit); EF <- lr_effects(F, h, caps, hold)
+  F <- lr_events(F, hit); EF <- lr_effects(F, tab, hold)
   st_new <- F$st; mi <- integer(0); mto <- integer(0)
   for (k in which(tabulate(st0, nS) > 0L)) { ex <- m$EX[[S[k]]]; K <- length(ex$lb); if (!K) next
     idx <- which(st0 == k); dH <- lr_dH(tab, m, k, F, EF, idx, h); tot <- Reduce(`+`, dH); pl <- -expm1(-tot); u <- U[idx]; lv <- which(u < pl); if (!length(lv)) next
@@ -163,7 +167,7 @@ lr_block <- function(m, rows, scn, n, T, snap, win, start, seed, keep_final = FA
   for (t in seq_len(nst)) {
     Uev <- matrix(runif(4L * N), N, 4L); U <- runif(N); inw <- t * h > win[1] + 1e-9 && t * h <= win[2] + 1e-9
     if (inw) expo <- expo + matrix(tabulate(dr + B * (F$st - 1L), B * nS), B, nS) * h
-    r <- lr_step(F, tab, m, Uev, U, h, scn$caps, scn$hold); F <- r$F
+    r <- lr_step(F, tab, m, Uev, U, h, scn$hold); F <- r$F
     if (inw) {
       for (kd in seq_along(LK)) { i <- r$hit[[LK[kd]]]; if (length(i)) evn[, , kd] <- evn[, , kd] + matrix(tabulate(dr[i] + B * (r$st0[i] - 1L), B * nS), B, nS) }
       if (length(r$mi)) { d <- dr[r$mi]; moves <- moves + array(tabulate(d + B * (r$from - 1L) + B * nS * (r$to - 1L), B * nS * nS), c(B, nS, nS)); key <- d + B * (r$from - 1L); L <- r$len * h
