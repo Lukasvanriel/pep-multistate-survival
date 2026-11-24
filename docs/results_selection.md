@@ -12,7 +12,7 @@ date: "24 November 2026"
 
 Thread letters and row codes as in `docs/results_storylines.md` and `docs/results_register.md`. "CSV only" = no log Result line yet (Step 3 rows 1-2 updated numbers and interaction tables; Step 4).
 
-# Main (11 results)
+# Main (12 results)
 
 | Row | Result | Thread | Why main |
 |---|---|---|---|
@@ -26,6 +26,7 @@ Thread letters and row codes as in `docs/results_storylines.md` and `docs/result
 | 3.3 | First passage, incl. timing: regen -> temperate +35 pp at GDD +1; first entries about 30 y | Synthesis | Climate decides what fills the window, and when |
 | 4.1 | Steady-state composition along GDD per regime (CSV only) | D | The curves the boundary is read from |
 | 4.2 | Boundary and its shift per regime: harvest boreal-ward, fire-pest and light harvest temperate-ward (CSV only) | D | The consequence of the timing structure; direct comparison with Brice et al. (2020) |
+| 4.4 | System entropy along GDD per regime: undisturbed (analytic) peaks at +0.5 SD, at the front; disturbed regimes to be fixed (simulated entropy partial near the front; rerun planned 24 Nov evening) (CSV only) | D | The front as a zone of least predictable dynamics (Lukas, 24 Nov) |
 | 3.5 | 50-y balance point (+0.49 SD) warmer than the long-run boundary (+0.19 SD) | D | The front is still moving (added finding 3) |
 
 # SI
@@ -70,7 +71,6 @@ Thread letters and row codes as in `docs/results_storylines.md` and `docs/result
 | Row | Result | Reason |
 |---|---|---|
 | 2.5 | Entropy of destinations | Not tied to A-D; memory and drivers barely change it |
-| 4.4 | System entropy | As 2.5; simulated entropy mostly partial (log open item) |
 | 3.7 | Tolerance shift of moves | Succession direction is not one of the four questions |
 
 # Methods (statements, no result to show)
@@ -79,4 +79,4 @@ M2 Weibull shape not checked; M3 proportional hazards assumed; M6 choice of cloc
 
 # Open choices for Lukas (not decided here)
 
-Decided 24 Nov: 4.3 turnover to SI. Open: whether the front-zone properties (analytic entropy peak, convergence by bin) join the front result (see the conversation of 24 Nov).
+Decided 24 Nov (Lukas): 4.3 turnover to SI; 4.4 system entropy (all regimes) to main, with the front; 4.5 convergence stays SI; 3.6 moves and returns stays SI.
