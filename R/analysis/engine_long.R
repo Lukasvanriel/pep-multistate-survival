@@ -195,3 +195,40 @@ lr_run <- function(m, scn, start, n = 1000L, rows = NULL, T = 2000, snap = 10, w
   nst <- as.integer(round(T / scn$h)); secs <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
   c(res, list(times = seq(0, T, by = snap), n = n, rows = rows, settings = list(T = T, snap = snap, win = win, h = scn$h, seed = seed, block = block, ages = start$ages, scn = scn),
        seconds = secs, cores = min(cores, length(ch)), us_per_stand_step = secs * min(cores, length(ch)) / (length(rows) * n * nst) * 1e6)) }
+
+# ---- 6. Step 4 rows: reading the saved runs (5_00_simulate.R) ---------------------------------------------------------------------------------------------------------------------------------------
+# Used by the row scripts 5_01 - 5_07 (they only read; no simulation).
+L5_SIM <- file.path(LR_DIR, "sim"); L5_WIN <- 200; L5_ND <- 2000L
+l5_file <- function(set, regime, unit) file.path(L5_SIM, sprintf("sim_%s_%s_%s.rds", set, regime, unit))
+l5_read <- function(set, regime, unit) readRDS(l5_file(set, regime, unit))
+# composition (draws x 13, row 1 = point estimate): mean of the snapshots in the last `w` y (times > T - w), as shares of the n stands
+l5_pi <- function(res, w = L5_WIN) { k <- which(res$times > max(res$times) - w); apply(res$comp[, , k, drop = FALSE], c(1, 2), mean) / res$n }
+# point, median and 2.5 / 97.5 percentiles over the 2,000 draws (rows 2 ...) of a vector with the point estimate first
+l5_qs <- function(x) { y <- x[-1]; c(point = x[1], median = unname(median(y, na.rm = TRUE)), lo = unname(quantile(y, .025, na.rm = TRUE, names = FALSE)), hi = unname(quantile(y, .975, na.rm = TRUE, names = FALSE))) }
+# groups: lists of states from R/00_groups.R (thermal; tolerance with regen and other_temperate as their own columns, as Step 3)
+l5_groups <- function() { e <- new.env(); sys.source(file.path(here::here("R", "00_groups.R")), e)
+  th <- split(names(e$GRP), e$GRP)[c("boreal", "pioneer", "temperate", "regen")]
+  tl <- c(split(names(e$TOL_GROUP)[!is.na(e$TOL_GROUP)], e$TOL_GROUP[!is.na(e$TOL_GROUP)])[c("intolerant", "intermediate", "tolerant", "regen")], list(other_temperate = "other_temperate"))
+  list(thermal = th, tolerance = tl) }
+# draws x 13 matrix -> draws x groups (sum over the group's states)
+l5_gsum <- function(M, G) vapply(G, function(s) rowSums(M[, s, drop = FALSE]), numeric(nrow(M)))
+# total variation distance between two composition vectors (or matrices, rows = draws)
+l5_tv <- function(a, b) 0.5 * rowSums(abs(a - b))
+# expected total variation distance of a multinomial sample of n draws from p to p (normal approximation of E|x|): 0.5 sum_i sqrt(2 p_i (1 - p_i) / (pi n)); p: vector or draws x 13 matrix
+l5_floor <- function(p, n) { p <- if (is.matrix(p)) p else matrix(p, 1); 0.5 * rowSums(sqrt(2 * p * (1 - p) / (pi * n))) }
+l5_units <- function() { u <- fread(file.path(L5_SIM, "sim_steady_manifest.csv")); unique(u[, .(unit, zg)])[order(zg)] }
+# analytic undisturbed values of the steady set (saved in the undisturbed files): pi, M (m_i), P (p_ij), nu per draw
+l5_analytic <- function(unit) l5_read("steady", "undisturbed", unit)$analytic
+# steady-state composition of every regime at every GDD point: array [draw (row 1 = point), state, unit, regime]; undisturbed = analytic pi (as row 1), the other regimes = simulated (mean of the last 200 y)
+l5_steady_pi <- function(units = l5_units(), regimes = LR_REGIMES) { A <- array(NA_real_, c(L5_ND + 1L, nS, nrow(units), length(regimes)), dimnames = list(NULL, ORDER, units$unit, regimes))
+  for (u in seq_len(nrow(units))) for (rg in regimes) { x <- l5_read("steady", rg, units$unit[u]); A[, , u, rg] <- if (rg == "undisturbed") x$analytic$pi else l5_pi(x$res) }
+  A }
+# figure helpers of the Step 4 figure scripts 5_0Xb (style as Step 2-3: theme_bw 9, PNG + cairo PDF)
+l5_fig_setup <- function() { suppressPackageStartupMessages(library(ggplot2)); theme_set(theme_bw(base_size = 9) + theme(panel.grid.minor = element_blank(), strip.background = element_rect(fill = "grey95"))); invisible(TRUE) }
+L5_PAL <- c(regen = "#777777", jack_pine = "#9E9A2B", white_spruce = "#6BAED6", black_spruce = "#08306B", fir = "#238B45", white_birch = "#A6761D", trembling_aspen = "#FD8D3C", other_pioneer = "#E6B800",
+            yellow_birch = "#E7298A", red_maple = "#CB181D", sugar_maple = "#7A0177", cedar = "#66C2A4", other_temperate = "#9E9AC8")   # state colours of R/13_fig_helpers.R (copied)
+L5_GCOL <- c(boreal = "#08306B", pioneer = "#E6B800", regen = "#777777", temperate = "#B2182B")
+L5_RCOL <- c(undisturbed = "#000000", observed = "#D95F02", fire_pest = "#7570B3", harvest = "#1B9E77", heavy_to_light = "#E7298A")
+L5_RLAB <- c(undisturbed = "Undisturbed", observed = "Observed rates", fire_pest = "Fire and pest only", harvest = "Harvest only", heavy_to_light = "Heavy harvest as light")
+l5_save <- function(p, dir, name, w, h) { dir.create(dir, showWarnings = FALSE, recursive = TRUE); cat("figure", name, "\n"); ggsave(file.path(dir, paste0(name, ".png")), p, width = w, height = h, dpi = 150); ggsave(file.path(dir, paste0(name, ".pdf")), p, width = w, height = h, device = grDevices::cairo_pdf) }
+l5_lab <- function(x) gsub("_", " ", x)

@@ -50,14 +50,15 @@ if (SET == "steady") {
 MAN <- list(); TIMES <- list(); t00 <- Sys.time()
 for (u in seq_len(nrow(UNITS))) { zg <- UNITS$zg[u]; un <- UNITS$unit[u]; t0 <- Sys.time()
   an <- lr_analytic(m, zg, rows = ROWS, cores = CORES); asec <- as.numeric(difftime(Sys.time(), t0, units = "secs"))   # steady: start pi and row 7 values; convergence: pi at the bin median (row 6) and the tail-driven mark
-  start <- if (SET == "steady") list(P = an$pi, ages = "zero") else list(P = MIX[bin == un, share], ages = "stationary")
+  start <- if (SET == "steady") list(P = an$pi, ages = "zero") else list(P = MIX[bin == un][match(ORDER, state), share], ages = "stationary")   # shares in the state order ORDER (the table is sorted alphabetically: fixed 24 Nov after the row 5 check caught it)
   cat(sprintf("\n[%s] GDD %+.3f: analytic part %.1f s%s\n", un, zg, asec, if (an$tail_driven) "; TAIL-DRIVEN" else ""))
   for (rg in LR_REGIMES) { sc <- lr_scn(zg = zg, rates = RATES[[rg]]); r <- lr_run(m, sc, start, n = N_ST, rows = ROWS, T = YEARS, snap = SNAP, win = WIN, cores = CORES, seed = SEED)
+    if (SET == "convergence") stopifnot("start composition differs from the bin mix (state order?)" = max(abs(r$comp[, , 1] - rep(N_ST * start$P, each = nrow(r$comp)))) <= 1 + 1e-9)
     f <- sprintf("sim_%s_%s_%s.rds", SET, rg, un)
     sv <- list(res = r, settings = list(set = SET, regime = rg, unit = un, zg = zg, n_draw = N_DRAW, n_stands = N_ST, years = YEARS, snap = SNAP, win = WIN, seed = SEED, h = 1, rows = ROWS, rates = RATES[[rg]], caps = LR_CAPS,
                                          start = if (SET == "steady") "analytic undisturbed pi per draw, ages 0, no flags" else "bin observed mix, ages from S(a) / m, no flags", time = format(Sys.time())), seconds = r$seconds)
     if (rg == "undisturbed") sv$analytic <- an else if (SET == "steady") sv$pi_start <- an$pi
-    if (SET == "convergence") sv$mix <- MIX[bin == un, share]
+    if (SET == "convergence") sv$mix <- start$P
     saveRDS(sv, file.path(OUT, f)); cat(sprintf("  %-15s %7.1f s, %.2f core-us per stand-step -> %s\n", rg, r$seconds, r$us_per_stand_step, f))
     MAN[[length(MAN) + 1L]] <- data.table(set = SET, regime = rg, unit = un, zg = zg, n_draw = N_DRAW, n_stands = N_ST, years = YEARS, seconds = round(r$seconds, 1), us_per_stand_step = round(r$us_per_stand_step, 3), tail_driven = an$tail_driven, file = f)
     TIMES[[length(TIMES) + 1L]] <- data.table(regime = rg, us = r$us_per_stand_step, cores = r$cores) }
