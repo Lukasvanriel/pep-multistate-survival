@@ -54,6 +54,7 @@ Thread letters and row codes as in `docs/results_storylines.md` and `docs/result
 | 2.2 | Mean time in state | 2.7 | Reference values; sugar maple vs other temperate (split example) |
 | 2.3 | Chance of leaving to each destination | 2.4 | 13-state detail |
 | 2.4 | Destination shares (hubs: regen -> black spruce, fir) | Synthesis | 13-state detail beneath the regen gate |
+| 2.5 | Entropy of destinations per state | 4.4 | Building block of system entropy (Lukas, 24 Nov) |
 | 2.6a | Climate and site drivers on one stay | 1.4 | Same answer on outcomes; white birch split example |
 | 2.6b | Memory on outcomes (conditional survival, residual life) | 1.3 | Same answer on outcomes |
 | 2.7 (other drivers) | Pace vs direction for climate, site, disturbance | 2.7 | Same method for the other drivers |
@@ -70,7 +71,6 @@ Thread letters and row codes as in `docs/results_storylines.md` and `docs/result
 
 | Row | Result | Reason |
 |---|---|---|
-| 2.5 | Entropy of destinations | Not tied to A-D; memory and drivers barely change it |
 | 3.7 | Tolerance shift of moves | Succession direction is not one of the four questions |
 
 # Methods (statements, no result to show)
@@ -79,4 +79,4 @@ M2 Weibull shape not checked; M3 proportional hazards assumed; M6 choice of cloc
 
 # Open choices for Lukas (not decided here)
 
-Decided 24 Nov (Lukas): 4.3 turnover to SI; 4.4 system entropy (all regimes) to main, with the front; 4.5 convergence stays SI; 3.6 moves and returns stays SI.
+Decided 24 Nov (Lukas): 4.3 turnover to SI; 4.4 system entropy (all regimes) to main, with the front; 4.5 convergence stays SI; 3.6 moves and returns stays SI; 2.5 destination entropy to SI. To do (plan rows, not yet run): space-for-time (discussion paragraph) and robustness 'one transition perturbed at a time' (which species routes control the front; SI).
