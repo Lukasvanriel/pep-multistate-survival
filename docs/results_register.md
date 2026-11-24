@@ -67,7 +67,7 @@ Recurring caveats, not repeated on every line: (C1) the model predicts 13-16% fe
 
 ## Step 3: several changes (simulation, 2,000 draws x 1,000 stands)
 
-Rows 1-3: the log Result lines were written on the pre-rerun files (23 Nov); the CSVs were rewritten after the rerun with the saved draw file (24 Nov 01:51-02:47). Values below are the current CSVs; see discrepancy 1.
+Update 24 Nov (log commit 7b9f00c): rows 3 (timing, disturbance, interaction) to 7 now have log Result lines (medians over draws; the CSV-only values below are point estimates and differ slightly); the draws red flag is resolved by construction (saved draw file). Rows 1-3: the log Result lines were written on the pre-rerun files (23 Nov); the CSVs were rewritten after the rerun with the saved draw file (24 Nov 01:51-02:47). Values below are the current CSVs; see discrepancy 1.
 
 | Row | Question | Headline | Main limit | Files / figures | Checked |
 |---|---|---|---|---|---|
