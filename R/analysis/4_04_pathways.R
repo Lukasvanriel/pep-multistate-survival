@@ -154,18 +154,18 @@ for (ms in MS2) { xj <- merge(X_state[quantity == "joint_effect" & measure == ms
   ck(sprintf("interaction (%s): point row, joint - disturbed GDD effect equals the disturbance effect at GDD 0 of the table 4_04_dist_diff_by_state (independent code path; every defined cell, pp)", ms), nrow(xj) > 0 && xj[, max(abs(jp - dp - ep))] < 1e-9, xj[, sprintf("%d cells, max %.1e", .N, max(abs(jp - dp - ep)))]) }
 ck("disturbance tables: sizes (state 16 x cells x 2 measures; interaction 4 x 32 x cells x 2 measures; start groups likewise)", nrow(DV_state) == 16L * nrow(SK) * 2L && nrow(X_state) == 4L * 32L * nrow(SK) * 2L && nrow(DV_group) == 16L * nrow(GK) * 2L && nrow(X_group) == 4L * 32L * nrow(GK) * 2L)
 
-# ---- Monte Carlo summaries ------------------------------------------------------------------------------------------------------------------------------------------
-mcs <- function(D, lev) D[, .(level = lev, n_cells = .N, max_mc_se = max(mc_se_max, na.rm = TRUE), median_mc_se = median(mc_se_median, na.rm = TRUE), n_cells_main = sum(reportable == 1 & median >= .05, na.rm = TRUE),
-  median_mc_var_share_main = median(mc_var_share[reportable == 1 & median >= .05], na.rm = TRUE), max_mc_var_share_main = suppressWarnings(max(mc_var_share[reportable == 1 & median >= .05], na.rm = TRUE))), by = .(scenario, horizon, measure)]
-MC <- rbind(mcs(T_state, "state"), mcs(T_group, "start group"))
-mcb <- function(D, lev, by) D[, .(level = lev, n_cells = .N, max_mc_bound = max(mc_bound_max, na.rm = TRUE), median_mc_bound = median(mc_bound_median, na.rm = TRUE)), by = by]
-MCD <- rbind(mcb(D_state, "state", .(scenario, horizon, measure)), mcb(D_group, "start group", .(scenario, horizon, measure)))
-XM <- rbind(mcb(X_state, "state", .(quantity, horizon, measure)), mcb(X_group, "start group", .(quantity, horizon, measure)))
-
 # ---- write ----------------------------------------------------------------------------------------------------------------------------------------------------------
 CKD <- rbindlist(CK); fwrite(CKD, file.path(OUT, "4_04_checks.csv"))
 if (!all(CKD$ok)) { print(CKD[ok == FALSE]); stop("4_04: a check failed (see 4_04_checks.csv); no result files written") }
 fwrite(T_state, file.path(OUT, "4_04_pathway_by_state.csv")); fwrite(D_state, file.path(OUT, "4_04_diff_by_state.csv")); fwrite(T_group, file.path(OUT, "4_04_pathway_by_group.csv")); fwrite(D_group, file.path(OUT, "4_04_diff_by_group.csv"))
 fwrite(DV_state, file.path(OUT, "4_04_dist_by_state.csv")); fwrite(DD_state, file.path(OUT, "4_04_dist_diff_by_state.csv")); fwrite(DV_group, file.path(OUT, "4_04_dist_by_group.csv")); fwrite(DD_group, file.path(OUT, "4_04_dist_diff_by_group.csv"))
-fwrite(X_state, file.path(OUT, "4_04_gddx_by_state.csv")); fwrite(X_group, file.path(OUT, "4_04_gddx_by_group.csv")); fwrite(XM, file.path(OUT, "4_04_gddx_mc_summary.csv")); fwrite(MC, file.path(OUT, "4_04_mc_summary.csv")); fwrite(MCD, file.path(OUT, "4_04_mc_summary_diff.csv"))
+fwrite(X_state, file.path(OUT, "4_04_gddx_by_state.csv")); fwrite(X_group, file.path(OUT, "4_04_gddx_by_group.csv"))
+# ---- Monte Carlo summaries ------------------------------------------------------------------------------------------------------------------------------------------
+mcs <- function(D, lev) D[, .(level = lev, n_cells = .N, max_mc_se = max(mc_se_max, na.rm = TRUE), median_mc_se = median(mc_se_median, na.rm = TRUE), n_cells_main = sum(reportable == 1 & median >= .05, na.rm = TRUE),
+  median_mc_var_share_main = median(mc_var_share[reportable == 1 & median >= .05], na.rm = TRUE), max_mc_var_share_main = suppressWarnings(max(mc_var_share[reportable == 1 & median >= .05], na.rm = TRUE))), by = .(scenario, horizon, measure)]
+MC <- rbind(mcs(T_state, "state"), mcs(T_group, "start group"))
+mcb <- function(D, lev, by) D[, .(level = lev, n_cells = .N, max_mc_bound = max(mc_bound_max, na.rm = TRUE), median_mc_bound = median(mc_bound_median, na.rm = TRUE)), by = by]
+MCD <- rbind(mcb(D_state, "state", c("scenario", "horizon", "measure")), mcb(D_group, "start group", c("scenario", "horizon", "measure")))
+XM <- rbind(mcb(X_state, "state", c("quantity", "horizon", "measure")), mcb(X_group, "start group", c("quantity", "horizon", "measure")))
+fwrite(XM, file.path(OUT, "4_04_gddx_mc_summary.csv")); fwrite(MC, file.path(OUT, "4_04_mc_summary.csv")); fwrite(MCD, file.path(OUT, "4_04_mc_summary_diff.csv"))
 cat("4_04 written:", nrow(CKD), "checks all ok\n"); print(MC[level == "state" & measure == "joint"])
