@@ -62,6 +62,7 @@ Thread letters and row codes as in `docs/results_storylines.md` and `docs/result
 | 3.6 | Number of moves and returns | 1.9 | Model returns for the returns discussion |
 | 4.5 | Convergence time (CSV only) | 3.5 | Transient dynamics |
 | 4.6 | Today's forest vs steady state (CSV only) | 3.5, 4.2 | The front is not at equilibrium |
+| 4.3 | System turnover: disturbance regimes roughly halve turnover (observed 47-59 y vs undisturbed 90-153 y), mostly pace; dip near GDD 0 not resolved (CSV only) | 4.2 | Completes the comparison with Brice et al. (2020) (Lukas, 24 Nov) |
 | 4.7 | Analytic vs simulated steady state (check failed, h = 1 y accepted) | 4.1, 4.2 | Check |
 
 # Drop (kept in outputs and log)
@@ -69,7 +70,6 @@ Thread letters and row codes as in `docs/results_storylines.md` and `docs/result
 | Row | Result | Reason |
 |---|---|---|
 | 2.5 | Entropy of destinations | Not tied to A-D; memory and drivers barely change it |
-| 4.3 | System turnover | Brice-type quantity, not one of our four questions |
 | 4.4 | System entropy | As 2.5; simulated entropy mostly partial (log open item) |
 | 3.7 | Tolerance shift of moves | Succession direction is not one of the four questions |
 
@@ -79,5 +79,4 @@ M2 Weibull shape not checked; M3 proportional hazards assumed; M6 choice of cloc
 
 # Open choices for Lukas (not decided here)
 
-1. 4.3 turnover: drop, or SI to complete the comparison with Brice et al. (2020), who report turnover and half-life? (I put convergence in SI and turnover in drop.)
-2. 3.6 moves and returns: SI as placed, or drop (the returns discussion rests on 1.9, which is observed, not simulated)?
+Decided 24 Nov: 4.3 turnover to SI. Open: whether the front-zone properties (analytic entropy peak, convergence by bin) join the front result (see the conversation of 24 Nov).
