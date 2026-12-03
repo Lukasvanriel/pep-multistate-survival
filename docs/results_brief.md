@@ -61,7 +61,7 @@ Outputs: `data-output/final/analysis/` (`0_data`, `1_assumptions`, `2_hazard` = 
 3. Only with permission: new analyses (scripts in `R/deepdive/<thread>_<nn>_<name>.R`, outputs in `data-output/final/analysis/deepdive/<thread>/`). Never edit `R/analysis/` or the `sim/` folders; never change the plan or the analysis log. New analyses follow brief sections 6-7 (one script per question, checks, a checker conversation for anything new).
 4. Deliverables, all committed:
    - `docs/manuscript/results_<thread>.md`: draft results paragraphs in paper style (numbers with 95% intervals, primary references only), plus a methods paragraph for any new analysis;
-   - figure scripts in `R/present/` (read CSVs only, PNG + PDF via the `pdf` device), final quality, following the figure rules of the brief;
+   - figure scripts `R/present/<thread>_<nn>_<short_name>.R` (read CSVs only), final quality, following the figure rules of the brief; rendered figures `data-output/final/analysis/present/<thread>/<thread>_<nn>_<short_name>.png` and `.pdf` (same name as the script; PDF via the `pdf` device). Figures are not in git: they are regenerated from the committed scripts;
    - `docs/results_deepdive.md`: one entry per question explored (date, thread, question, what was done, result, decision: main / SI / drop / later). Format as the analysis log entries;
    - a short update of your thread's section in `docs/results_storylines.md` if the story changed (tell Lukas first).
 5. Stop at the end of the thread. Do not start the next one.
