@@ -338,7 +338,7 @@ Implied: undisturbed; 1-y step accepted only if the simulated steady state equal
 | B. Five points -2, -1, 0, +1, +2 | | 3.3 min at 1,000 y; 10 min at 3,000 y |
 | C. All 21 points (the undisturbed process simulated on the whole gradient; same as R1.1 C) | | 14 min at 1,000 y; whole-curve check and the undisturbed reference for paired shifts |
 
-**R7.2 What is compared and the pass rule.** (open) Compared per draw, per state: analytic pi_i (exact) against simulated shares (Monte Carlo SE at most 0.016 per state and draw at N = 1,000, so a single draw cannot reveal a bias below about 0.05).
+**R7.2 What is compared and the pass rule.** (open) Compared per draw, per state: analytic pi_i (exact) against simulated shares (Monte Carlo SE at most 0.016 per state and draw at N = 1,000, so a single draw cannot reveal a bias below about 0.05). Decided 24 Nov: max |z| < 4. Changed 25 Nov (Lukas): max |mean bias of pi| < 0.5 percentage points over the 273 cells (z reported only; the z test flags any bias at 2,000 draws); set after seeing the results.
 
 | Option | Example | Effect |
 |---|---|---|

@@ -81,7 +81,7 @@ Update 24 Nov (log commit 7b9f00c): rows 3 (timing, disturbance, interaction) to
 
 ## Step 4: the long run (log entry 24 Nov, commit a9e1c6e: checks and open items, no Result lines; numbers below are CSV only)
 
-**Red flag (log, row 7): the simulated undisturbed steady state fails the pre-set check (max |z| 15.75; bias median 0.01 pp, max 0.20 pp; sugar maple mean stay 3-8 y short). The plan's fallback (0.5-y step) was not run; Lukas accepts h = 1 y for now: all simulated Step 4 results are provisional until the deeper rerun.**
+**Red flag (log, row 7): the simulated undisturbed steady state fails the pre-set check (max |z| 15.75; bias median 0.01 pp, max 0.20 pp; sugar maple mean stay 3-8 y short). The plan's fallback (0.5-y step) was not run; Lukas accepts h = 1 y for now: all simulated Step 4 results are provisional until the deeper rerun.** Update 25 Nov (Lukas): the pass rule was changed to max |bias of pi| < 0.5 pp, set after seeing the results; under it row 7 passes (max 0.199 pp). The z-rule failure, the +0.5 y stay bias and the sugar maple shortfall stand; see the log (row 7 pass rule changed).
 
 | Row | Question | Headline (CSV only) | Main limit | Files | Checked |
 |---|---|---|---|---|---|

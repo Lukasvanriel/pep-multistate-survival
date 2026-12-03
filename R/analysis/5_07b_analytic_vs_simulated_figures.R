@@ -1,5 +1,5 @@
 # 5_07b_analytic_vs_simulated_figures.R -- Step 4 row 7: figures of the analytic-vs-simulated check (reads only; after 5_07_analytic_vs_simulated.R). Run: Rscript R/analysis/5_07b_analytic_vs_simulated_figures.R
-# Figures (5_long_run/5_07_figures/): 5_07_z_pi (z of the mean bias in pi per state and GDD point; |z| > 3 printed; rule: max |z| < 4), 5_07_bias_pi (mean bias in percentage points, per state along GDD), 5_07_m_difference (simulated minus analytic mean stay, years, median over draws, per state).
+# Figures (5_long_run/5_07_figures/): 5_07_z_pi (z of the mean bias in pi per state and GDD point; |z| > 3 printed; shown for information; rule since 25 Nov: max |bias| < 0.5 pp), 5_07_bias_pi (mean bias in percentage points, per state along GDD), 5_07_m_difference (simulated minus analytic mean stay, years, median over draws, per state).
 suppressPackageStartupMessages({ library(data.table); library(here) }); source(here::here("R", "analysis", "engine_long.R")); l5_fig_setup(); FD <- file.path(LR_DIR, "5_07_figures")
 ps <- fread(file.path(LR_DIR, "5_07_pi_by_state.csv")); ms <- fread(file.path(LR_DIR, "5_07_m_by_state.csv"))
 a <- copy(ps)[, `:=`(s = factor(l5_lab(state), rev(l5_lab(ORDER))), x = factor(sprintf("%+.2f", zg), sprintf("%+.2f", sort(unique(zg)))))]

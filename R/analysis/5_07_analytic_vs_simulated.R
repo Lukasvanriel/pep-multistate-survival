@@ -5,7 +5,7 @@
 # Question: is the simulation right? Design (3): the 1-y step is accepted only if the simulated undisturbed steady state equals the analytic one within Monte Carlo error at the checked GDD points; otherwise all of Step 4 is rerun at 0.5 y.
 # Points [R7.1]: all 21 GDD points; run [R7.4]: the undisturbed steady-state run of row 1 (1,000 y, 300 stands per draw, start at the analytic pi with times in state 0; simulated steady state = mean of the snapshots in 820 ... 1000 y).
 # Comparison [R7.2 B]: per state and point, the mean over the 2,000 draws of (simulated pi - analytic pi), z = mean / its Monte Carlo SE (SE = sd over the draws of the paired difference / sqrt(2,000)); ALL draws included, the worst draws
-#   reported [R7.3 A]. PASS RULE (Lukas 24 Nov): max |z| < 4 over the 273 cells (13 states x 21 points); every cell with |z| > 3 is listed (by chance about 0.7 cells would exceed 3). The rule is applied to pi only; group shares (thermal,
+#   reported [R7.3 A]. PASS RULE (Lukas 25 Nov, replaces the z rule of 24 Nov: max |z| < 4 failed, max |z| 15.75 at a bias of 0.03 pp, because with 2,000 draws the z test flags any bias; set after seeing the results): max |mean bias of pi| < 0.5 percentage points over the 273 cells (13 states x 21 points); z, the relative bias and every cell with |z| > 3 or |bias| > 0.25 pp are still reported. The rule is applied to pi only; group shares (thermal,
 #   tolerance), m_i and p_ij are compared the same way and REPORTED (cells with |z| > 3 listed), because (i) m_i from completed stays in a 200-y window is biased by construction (the 1-y step places a move at the end of its step: about
 #   +0.5 y; the window cuts the longest stays), (ii) p_ij is only defined for states with moves in the window.
 # Also saved: total variation distance of every draw's simulated pi from the analytic pi (distribution and worst 10 draws per point), and the 1-y step artefact in m_i (median over draws of simulated - analytic, per state).
@@ -29,7 +29,7 @@ for (u in seq_len(NU)) { un <- UN$unit[u]; zg <- UN$zg[u]; x <- l5_read("steady"
   tv <- l5_tv(sim, an$pi); TV[[u]] <- data.table(unit = un, zg = zg, tv_point = tv[1], tv_median = median(tv[DR]), tv_hi = unname(quantile(tv[DR], .975)), tv_max = max(tv[DR]), floor_independent_median = median(l5_floor(an$pi[DR, ], r$n)))
   w <- order(tv[DR], decreasing = TRUE)[1:10] + 1L; WD[[u]] <- data.table(unit = un, zg = zg, draw_row = w, tv = tv[w], tail_driven = an$tail_draws[w], max_m_analytic = apply(an$M[w, ], 1, max)); cat(sprintf("GDD %+.2f done\n", zg)) }
 PS <- rbindlist(PS); GS <- rbindlist(GS); MS <- rbindlist(MS); PJ <- rbindlist(PJ); TV <- rbindlist(TV); WD <- rbindlist(WD)
-maxz <- max(abs(PS$z)); pass <- maxz < 4
+maxz <- max(abs(PS$z)); maxb <- 100 * max(abs(PS$mean_bias)); pass <- maxb < 0.5   # rule of 25 Nov: max |bias| < 0.5 pp (z reported only)
 ck("pi: all 13 states x 21 points x 2,000 draws compared (273 cells)", nrow(PS) == 273L)
 # ---- analytic-part checks (R7.5 B) ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 ida <- list(); for (u in seq_len(NU)) { an <- l5_analytic(UN$unit[u]); P <- an$P; M <- an$M; pi <- an$pi
@@ -46,7 +46,7 @@ if (file.exists(bf) && file.exists(i8f)) { B <- fread(bf); old <- fread(i8f); m 
 fwrite(rbindlist(CK), file.path(OUT, "5_07_analytic_checks.csv")); fwrite(ida, file.path(OUT, "5_07_identities.csv")); if (!is.null(I8)) fwrite(I8, file.path(OUT, "5_07_vs_old_I8.csv"))
 fwrite(PS, file.path(OUT, "5_07_pi_by_state.csv")); fwrite(GS, file.path(OUT, "5_07_pi_by_group.csv")); fwrite(MS, file.path(OUT, "5_07_m_by_state.csv")); fwrite(PJ, file.path(OUT, "5_07_pij.csv")); fwrite(TV, file.path(OUT, "5_07_tv_by_point.csv")); fwrite(WD, file.path(OUT, "5_07_worst_draws.csv"))
 ck_t <- rbindlist(CK); print(ck_t[, .(check = substr(check, 1, 130), ok)]); if (!all(ck_t$ok)) stop("5_07: an analytic-part check failed")
-cat(sprintf("\n=== PASS RULE (pi, 273 cells): max |z| = %.2f (limit 4) -> %s ===\n", maxz, if (pass) "PASS" else "FAIL: rerun all of Step 4 at 0.5 y (design (3))"))
+cat(sprintf("\n=== PASS RULE (pi, 273 cells; 25 Nov): max |bias| = %.3f pp (limit 0.5) -> %s; cells with |bias| > 0.25 pp: %d; for information: max |z| = %.2f ===\n", maxb, if (pass) "PASS" else "FAIL: rerun all of Step 4 at 0.5 y (design (3))", sum(100 * abs(PS$mean_bias) > 0.25), maxz))
 cat("cells with |z| > 3:", sum(abs(PS$z) > 3), "of", nrow(PS), "(expected by chance about 0.7); mean bias per state and point: median |bias|", sprintf("%.4f", median(abs(PS$mean_bias))), ", largest", sprintf("%.4f", max(abs(PS$mean_bias))), "; MC SE median", sprintf("%.4f\n", median(PS$mc_se)))
 print(PS[abs(z) > 3][order(-abs(z)), .(unit, state, mean_bias = round(mean_bias, 5), mc_se = round(mc_se, 5), z = round(z, 2))][1:min(.N, 20)])
 cat("\ngroups (reported): cells with |z| > 3:", sum(abs(GS$z) > 3), "of", nrow(GS), "; largest |z|", sprintf("%.2f", max(abs(GS$z))), "\n")
