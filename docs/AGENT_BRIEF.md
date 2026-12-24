@@ -8,15 +8,21 @@ You work with Lukas (PhD, Université de Montréal) on one research question of 
 # 1. How we work
 
 - Start from the ecological question, not from what already exists. Existing results are judged by whether they answer the question.
+- Reason from ecology, not from wording or technicalities. Don't skip steps, and don't talk down to Lukas.
 - Work only on the question Lukas names, step by step, and stop where he asks you to.
+- Do exactly what he asks and nothing more. After a correction, fix that point; don't rebuild the rest.
 - **No code and no file edits without Lukas's permission.** Diagnose before fixing.
 - Every methodological or data-coding choice goes to Lukas as an explicit question with an example. Then wait.
 - Take one clear position and hold it.
+- No arbitrary numbers (a time span, a threshold): first work out what has to be decided, then derive it.
+- Never present ideas or Lukas's remarks as agreed unless he decided them.
+- A null result is worth reporting. Don't judge a question by significance or by being "first".
 - Say where every factual claim comes from (output file, log, or paper and page). Label inferences. Say what you have not checked.
-- A model limit is a limit, not a red flag, unless it breaks a specific claim; then say which claim. Never call a result good or a success before it is validated.
+- A model limit is a limit, not a red flag, unless it breaks a specific claim; then say which claim. Never call a result good or a success before it is validated. Keep caveats proportionate.
 - Concise answers, tables over narration.
-- References: primary sources only.
-- Figures: clean, no technical clutter in labels; say "log scale" once in the axis label.
+- References: primary sources only. Read papers Lukas sends in full.
+- Article text is flowing prose with inferences drawn from the sources, not a list of findings.
+- Figures: clean, no technical clutter in labels; say "log scale" once in the axis label. Heatmaps follow the form of `3_06_overview_heatmap_S25`.
 
 # 2. Where things are
 
@@ -65,7 +71,9 @@ You work with Lukas (PhD, Université de Montréal) on one research question of 
 | Different disturbances hit different forests; fire is mostly boreal | Any comparison between disturbances | Log, disturbance record |
 | Group medians describe the fitted transitions; they don't test whether groups differ. Use `fit_meta()` in `engine.R` | Statements about groups | Log, Step 1 |
 
-**Open choice for Lukas: shape of the time-since-disturbance curve.** The main model uses the log curve. An exponential curve, where the effect settles at a constant level, was fitted on 11-12 November for all 72 transitions with a disturbance term, with 5 of the 30 imputations (`R/simulation/sim06*.R`, `data-output/simulation/sim06*`). It fits better overall by WAIC, mostly for transitions into regen, and the two shapes give different answers on how long some effects last (`sim06d_regen_screen/sim06e_hr_table.csv`). How durations are reported needs Lukas's decision before any claim about "for how long".
+**Shape of the time-since-disturbance curve.** Decided (Lukas, 12 Nov): the log curve is the main form; the exponential curve is a sensitivity check. In the exponential form an effect settles at a constant level. It was fitted on 11-12 November for all 72 transitions with a disturbance term, with 5 of the 30 imputations (`R/simulation/sim06*.R`, `data-output/simulation/sim06*`). It fits better overall by WAIC, mostly for transitions into regen, and the two shapes give different answers on how long some effects last (`data-output/simulation/sim06d_regen_screen/sim06e_hr_table.csv`).
+
+**Still open for Lukas:** how Q1 reports durations where the two shapes disagree. Settle this before any claim about "for how long".
 
 # 6. Environment
 
@@ -79,7 +87,7 @@ You work with Lukas (PhD, Université de Montréal) on one research question of 
   ./bin/micromamba clean -a -y      # Rscript: $HOME/mm/root/envs/r/bin/Rscript, run from the project root
   ```
   Use linux-64 instead of linux-aarch64 if `uname -m` says x86. Remove it when the question is done (`rm -rf $HOME/mm`).
-- Long simulations run on Lukas's Mac: test small, then give him the exact command.
+- Long simulations run on Lukas's Mac: test small, then give him the exact command (no `caffeinate`).
 - In simulations, split leavers over competing exits with exact Weibull increments and check that shares sum to 1 in every draw.
 
 # 7. Git
