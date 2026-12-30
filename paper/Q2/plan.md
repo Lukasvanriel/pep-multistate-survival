@@ -1,6 +1,6 @@
 # Q2: plan
 
-Status: draft
+Status: final (30 Dec 2026)
 
 ## Question
 How do climate and disturbance combine to shape forest succession: do they amplify each other, dampen each other, or act independently?
