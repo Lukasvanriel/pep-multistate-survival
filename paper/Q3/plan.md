@@ -56,12 +56,13 @@ At every link, each starting forest type is followed after each disturbance and 
 - **Kinds of path:** at each shown year, stayed means it never left its starting type; returned means it left and is back; changed means it is in another type. Passing through regeneration and coming back counts as returned.
 - **Route:** stages passed through by each shown year, compared with undisturbed forest and included in the family. Most common routes, as description only, without a verdict. Timing is read from the shares that stayed and returned at each shown year.
 - **Shade tolerance:** mean shade tolerance of the stands over time (community-weighted mean, after Garnier et al. 2004, *Ecology* 85:2630), with the share without a score beside it. Its difference from undisturbed joins the family.
+- **Typical temperature:** mean typical temperature of the stands over time, calculated like mean shade tolerance and defined as in Q1. Regen counts as having no score. Its difference from undisturbed joins the family.
 - **Forest groups and shade tolerance:** we check whether they explain which types return and which don't.
 - The value reported for a share or a difference is its average over all draws.
 
 **Comparison**
 1. For each draw, take the difference between disturbed and undisturbed.
-2. A family is all differences for one starting type or group, disturbance and temperature: first change, share per type at 10, 25, 50 and 100 years, stayed, returned, changed, stages passed through, mean shade tolerance, and the share back among the stands that had left.
+2. A family is all differences for one starting type or group, disturbance and temperature: first change, share per type at 10, 25, 50 and 100 years, stayed, returned, changed, stages passed through, mean shade tolerance, mean typical temperature, and the share back among the stands that had left.
 3. Each family gets 95% simultaneous intervals: the quantile-based sup-t band (Montiel Olea & Plagborg-Møller 2019, Algorithm 2). Quantities that never vary across draws are left out of a family.
 4. Above zero: higher. Below zero: lower. Including zero: direction not determined (following Jones & Tukey 2000). A trajectory differs if at least one difference in its family excludes zero.
 5. No significance tests on simulated stands; we report the size of each difference (White et al. 2014). Unlike their suggestion, we set no threshold for ecological importance in advance.
